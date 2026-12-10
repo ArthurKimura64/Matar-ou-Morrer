@@ -28,7 +28,9 @@ class AuthService {
   // ==================== AUTENTICAÇÃO ====================
 
   async signUpWithEmail(email, password, displayName) {
-    const { data: regOpen, error: regErr } = await supabase.rpc('get_app_setting', { p_key: 'registration_open' });
+    const { data: regOpen, error: regErr } = await supabase.rpc('get_app_setting', {
+      p_key: 'registration_open'
+    });
     if (regErr) throw new Error('Erro ao verificar cadastro');
     if (regOpen !== 'true') throw new Error('Novos cadastros estão desativados no momento.');
 
@@ -59,13 +61,19 @@ class AuthService {
   }
 
   async getCurrentUser() {
-    const { data: { user }, error } = await supabase.auth.getUser();
+    const {
+      data: { user },
+      error
+    } = await supabase.auth.getUser();
     if (error) throw error;
     return user;
   }
 
   async getSession() {
-    const { data: { session }, error } = await supabase.auth.getSession();
+    const {
+      data: { session },
+      error
+    } = await supabase.auth.getSession();
     if (error) throw error;
     return session;
   }
@@ -83,11 +91,7 @@ class AuthService {
   }
 
   async getProfile(userId) {
-    const { data, error } = await supabase
-      .from('user_profiles')
-      .select('*')
-      .eq('id', userId)
-      .single();
+    const { data, error } = await supabase.from('user_profiles').select('*').eq('id', userId).single();
     if (error) throw error;
     return data;
   }
@@ -123,6 +127,31 @@ class AuthService {
     return { id: userId, theme: themeId };
   }
 
+  async updateThemePreferences(userId, themePrefs) {
+    const preset = themePrefs?.preset || "classic"
+    const { error: rpcError } = await supabase.rpc("update_user_theme_preferences", {
+      p_theme: preset,
+      p_preferences: themePrefs || {}
+    })
+
+    if (rpcError) {
+      const { data, error } = await supabase
+        .from("user_profiles")
+        .update({
+          theme: preset,
+          theme_preferences: themePrefs || {},
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", userId)
+        .select()
+        .single()
+      if (error) throw error
+      return data
+    }
+
+    return { id: userId, theme: preset, theme_preferences: themePrefs }
+  }
+
   // ==================== RANKING (COM CACHE DE 30s) ====================
 
   async getLeaderboard(type = 'composite', limit = 50, forceRefresh = false) {
@@ -132,26 +161,13 @@ class AuthService {
       if (cached.hit) return cached.data;
     }
 
-    const orderColumn = {
-      composite: 'composite_score',
-      wins: 'total_wins',
-      eliminations: 'total_eliminations',
-      survival: 'total_survival_points'
-    }[type] || 'composite_score';
-
-    const { data, error } = await supabase
-      .from('user_stats')
-      .select(`
-        *,
-        profile:user_profiles!inner(display_name, avatar_url)
-      `)
-      .is('profile.banned_at', null)
-      .gt('total_matches', 0)
-      .order(orderColumn, { ascending: false })
-      .limit(limit);
+    const { data, error } = await supabase.rpc('get_public_leaderboard', {
+      p_type: type,
+      p_limit: limit
+    });
     if (error) throw error;
 
-    const result = data || [];
+    const result = Array.isArray(data) ? data : [];
     this._setCached(cacheKey, result);
     return result;
   }
@@ -163,33 +179,13 @@ class AuthService {
       if (cached.hit) return cached.data;
     }
 
-    const orderColumn = {
-      composite: 'composite_score',
-      wins: 'total_wins',
-      eliminations: 'total_eliminations',
-      survival: 'total_survival_points'
-    }[type] || 'composite_score';
+    const { data, error } = await supabase.rpc('get_user_rank_position', {
+      p_user_id: userId,
+      p_type: type
+    });
+    if (error) return null;
 
-    const { data: userStats, error: userError } = await supabase
-      .from('user_stats')
-      .select('*')
-      .eq('user_id', userId)
-      .single();
-
-    if (userError || !userStats || userStats.total_matches === 0) {
-      this._setCached(cacheKey, null);
-      return null;
-    }
-
-    const { count, error: countError } = await supabase
-      .from('user_stats')
-      .select('user_id, profile:user_profiles!inner(id)', { count: 'exact', head: true })
-      .is('profile.banned_at', null)
-      .gt('total_matches', 0)
-      .gt(orderColumn, userStats[orderColumn] || 0);
-    if (countError) return null;
-
-    const result = { position: (count || 0) + 1, stats: userStats };
+    const result = data || null;
     this._setCached(cacheKey, result);
     return result;
   }
@@ -215,7 +211,9 @@ class AuthService {
       .eq('id', userId)
       .single();
     if (error) return null;
-    return data?.banned_at ? { banned: true, reason: data.ban_reason, bannedAt: data.banned_at } : { banned: false };
+    return data?.banned_at
+      ? { banned: true, reason: data.ban_reason, bannedAt: data.banned_at }
+      : { banned: false };
   }
 
   // ==================== SENHA ====================

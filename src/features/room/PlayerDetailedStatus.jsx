@@ -1,6 +1,6 @@
-import React, { useMemo, useState, memo } from "react"
-import PlayerStatusBadge from "./PlayerStatusBadge"
+import React, { memo, useMemo, useState } from "react"
 import { getCharacterAdditionalCounters } from "../../utils/AdditionalCountersConfig"
+import PlayerStatusBadge from "./PlayerStatusBadge"
 
 const STYLES = {
   card: { transition: "all 0.2s ease-in-out", minWidth: 0 },
@@ -10,8 +10,18 @@ const STYLES = {
   counterDot: (color) => ({ width: "6px", height: "6px", borderRadius: "2px", background: color }),
   rowBorder: { borderBottom: "1px solid rgba(255,255,255,0.08)" },
   rowBorderLight: { borderBottom: "1px solid rgba(255,255,255,0.1)" },
-  fallbackBox: { background: "rgba(108,117,125,0.1)", border: "1px solid rgba(108,117,125,0.3)", borderRadius: "6px", padding: "8px 12px" },
-  placeholderBox: { background: "rgba(13,110,253,0.1)", border: "1px solid rgba(13,110,253,0.3)", borderRadius: "6px", padding: "12px 16px" },
+  fallbackBox: {
+    background: "rgba(108,117,125,0.1)",
+    border: "1px solid rgba(108,117,125,0.3)",
+    borderRadius: "6px",
+    padding: "8px 12px"
+  },
+  placeholderBox: {
+    background: "rgba(13,110,253,0.1)",
+    border: "1px solid rgba(13,110,253,0.3)",
+    borderRadius: "6px",
+    padding: "12px 16px"
+  },
   kickBtn: { width: "24px", height: "24px", fontSize: "10px", padding: "0", borderRadius: "50%" },
   profileBtn: { width: "24px", height: "24px", fontSize: "11px", padding: "0", borderRadius: "50%" },
   dimmed: { opacity: 0.5 },
@@ -45,13 +55,13 @@ const PlayerDetailedStatus = ({
 
   const counters = useMemo(() => {
     const vida = player?.counters?.vida ?? 20
-    const vida_max = player?.counters?.vida_max ?? 20
+    const vida_max = Number(player?.counters?.vida_max) || 20
     const esquiva = player?.counters?.esquiva ?? 0
-    const esquiva_max = player?.counters?.esquiva_max ?? esquiva
+    const esquiva_max = Number(player?.counters?.esquiva_max) || Number(actorData?.DodgePoints) || 0
     const oport = player?.counters?.oport ?? 0
-    const oport_max = player?.counters?.oport_max ?? oport
+    const oport_max = Number(player?.counters?.oport_max) || Number(actorData?.OportunityAttacks) || 0
     const item = player?.counters?.item ?? 0
-    const item_max = player?.counters?.item_max ?? item
+    const item_max = Number(player?.counters?.item_max) || Number(actorData?.ExplorationItens) || 0
 
     return {
       vida,
@@ -63,7 +73,7 @@ const PlayerDetailedStatus = ({
       item,
       item_max
     }
-  }, [player?.counters])
+  }, [player?.counters, actorData])
 
   const killCount = useMemo(() => {
     if (!player?.id) return 0
@@ -98,24 +108,7 @@ const PlayerDetailedStatus = ({
 
   // Calcula características contabilizando Copiador (copycatAssignments) e Nyanja Vlast (convertedPowers)
   const characteristicsData = useMemo(() => {
-    if (!player) return {}
-
-    const hasPublicSummary =
-      player.characteristics && Object.values(player.characteristics).some((v) => v && typeof v === "object" && "total" in v && "available" in v)
-
-    if (hasPublicSummary) {
-      return {
-        attacks: player.characteristics.attacks || { total: 0, available: 0 },
-        weapons: player.characteristics.weapons || { total: 0, available: 0 },
-        passives: player.characteristics.passives || { total: 0, available: 0 },
-        devices: player.characteristics.devices || { total: 0, available: 0 },
-        powers: player.characteristics.powers || { total: 0, available: 0 },
-        specials: player.characteristics.specials || { total: 0, available: 0 },
-        passiveSpecials: player.characteristics.passiveSpecials || { total: 0, available: 0 }
-      }
-    }
-
-    const data = {
+    const empty = {
       attacks: { total: 0, available: 0 },
       weapons: { total: 0, available: 0 },
       passives: { total: 0, available: 0 },
@@ -124,76 +117,49 @@ const PlayerDetailedStatus = ({
       specials: { total: 0, available: 0 },
       passiveSpecials: { total: 0, available: 0 }
     }
+    if (!player) return empty
 
-    if (actorData) {
-      data.attacks.total = Number(actorData.NumberOfUnlimitedAttacks) || 0
-      data.weapons.total = Number(actorData.NumberOfWeapons) || 0
-      data.passives.total = Number(actorData.NumberOfPassives) || 0
-      data.devices.total = Number(actorData.NumberOfDevices) || 0
-      data.powers.total = Number(actorData.NumberOfPowers) || 0
-      data.specials.total = Number(actorData.NumberOfSpecialAbilities) || 0
-      data.passiveSpecials.total = Number(actorData.NumberOfPassiveSpecialAbilities) || 0
+    const hasPublicSummary =
+      player.characteristics && Object.values(player.characteristics).some((v) => v && typeof v === "object" && "total" in v && "available" in v)
+
+    if (hasPublicSummary) {
+      return {
+        attacks: player.characteristics.attacks || empty.attacks,
+        weapons: player.characteristics.weapons || empty.weapons,
+        passives: player.characteristics.passives || empty.passives,
+        devices: player.characteristics.devices || empty.devices,
+        powers: player.characteristics.powers || empty.powers,
+        specials: player.characteristics.specials || empty.specials,
+        passiveSpecials: player.characteristics.passiveSpecials || empty.passiveSpecials
+      }
     }
 
-    if (Object.values(data).every((d) => d.total === 0) && player.characteristics) {
-      Object.keys(data).forEach((key) => {
-        data[key].total = player.characteristics[key] || 0
-      })
+    if (!actorData) return empty
+
+    return {
+      attacks: {
+        total: Number(actorData.NumberOfUnlimitedAttacks) || 0,
+        available: Number(actorData.NumberOfUnlimitedAttacks) || 0
+      },
+      weapons: {
+        total: Number(actorData.NumberOfWeapons) || 0,
+        available: Number(actorData.NumberOfWeapons) || 0
+      },
+      passives: {
+        total: Number(actorData.NumberOfPassives) || 0,
+        available: Number(actorData.NumberOfPassives) || 0
+      },
+      devices: {
+        total: Number(actorData.NumberOfDevices) || 0,
+        available: Number(actorData.NumberOfDevices) || 0
+      },
+      powers: {
+        total: Number(actorData.NumberOfPowers) || 0,
+        available: Number(actorData.NumberOfPowers) || 0
+      },
+      specials: { total: Number(actorData.NumberOfSpecialAbilities) || 0, available: 0 },
+      passiveSpecials: { total: Number(actorData.NumberOfPassiveSpecialAbilities) || 0, available: 0 }
     }
-
-    if (player.selections && typeof player.selections === "object") {
-      const usedItems = new Set(player.used_items || [])
-      const unlockedItems = new Set(player.unlocked_items || [])
-      const copycatAssignments = player.selections.copycatAssignments || {}
-      const convertedPowerIds = new Set(Array.isArray(player.selections.convertedPowers) ? player.selections.convertedPowers : [])
-
-      const basePowers = Array.isArray(player.selections.powers) ? player.selections.powers : []
-      const convertedPowerItems = basePowers.filter((item) => item?.ID && convertedPowerIds.has(item.ID))
-
-      Object.keys(data).forEach((key) => {
-        const baseItems = Array.isArray(player.selections[key]) ? player.selections[key] : []
-        const copiedItems = Object.values(copycatAssignments[key] || {}).filter(Boolean)
-        let effectiveItems = [...baseItems, ...copiedItems]
-
-        if (convertedPowerItems.length > 0) {
-          if (key === "powers") {
-            effectiveItems = effectiveItems.filter((item) => !convertedPowerIds.has(item?.ID))
-            data[key].total = Math.max(0, effectiveItems.length)
-          } else if (key === "passives") {
-            effectiveItems = [...effectiveItems, ...convertedPowerItems]
-            data[key].total = Math.max(data[key].total, effectiveItems.length)
-          }
-        } else if (data[key].total === 0) {
-          data[key].total = effectiveItems.length
-        }
-
-        if (key === "passiveSpecials") {
-          const unlockedCount = effectiveItems.filter((item) => {
-            const itemId = item.ID || item.id || item.Name || item.name
-            return itemId && (copiedIds.has(itemId) || unlockedItems.has(itemId))
-          }).length
-          data[key].available = unlockedCount
-        } else if (key === "specials") {
-          const availableCount = effectiveItems.filter((item) => {
-            const itemId = item.ID || item.id || item.Name || item.name
-            return itemId && (copiedIds.has(itemId) || unlockedItems.has(itemId)) && !usedItems.has(itemId)
-          }).length
-          data[key].available = availableCount
-        } else {
-          const usedCount = effectiveItems.filter((item) => {
-            const itemId = item.ID || item.id || item.Name || item.name
-            return itemId && usedItems.has(itemId)
-          }).length
-          data[key].available = effectiveItems.length - usedCount
-        }
-      })
-    } else {
-      Object.keys(data).forEach((key) => {
-        data[key].available = key === "passiveSpecials" ? 0 : data[key].total
-      })
-    }
-
-    return data
   }, [player, actorData])
 
   const getCharacteristicLabel = useMemo(() => {
@@ -211,8 +177,12 @@ const PlayerDetailedStatus = ({
 
   const formatCounter = useMemo(() => (current, max) => (max && max > 0 ? `${current}/${max}` : current.toString()), [])
 
-  const counterItems = useMemo(
-    () => [
+  const counterItems = useMemo(() => {
+    const esquivaRemaining = Math.max(0, counters.esquiva_max - counters.esquiva)
+    const oportRemaining = Math.max(0, counters.oport_max - counters.oport)
+    const itemRemaining = Math.max(0, counters.item_max - counters.item)
+
+    return [
       {
         key: "vida",
         label: localization["Characteristic.Health"] || "Vida",
@@ -221,23 +191,31 @@ const PlayerDetailedStatus = ({
       },
       {
         key: "esquiva",
-        label: localization["Characteristic.DodgePoints"] || "Esquiva",
-        value: formatCounter(counters.esquiva, counters.esquiva_max),
-        color: "#28a745"
+        label: localization["Characteristic.DodgePoints"] || "Pulo/Empurro",
+        value: formatCounter(esquivaRemaining, counters.esquiva_max),
+        color: "#28a745",
+        title: `Saldo restante (${counters.esquiva} gasto(s))`
       },
       {
         key: "oport",
         label: localization["Characteristic.OportunityAttack"] || "Oport.",
-        value: formatCounter(counters.oport, counters.oport_max),
-        color: "#ffc107"
+        value: formatCounter(oportRemaining, counters.oport_max),
+        color: "#ffc107",
+        title: `Saldo restante (${counters.oport} gasto(s))`
       },
       {
         key: "itens",
         label: localization["Characteristic.ExplorationItens"] || "Itens",
-        value: formatCounter(counters.item, counters.item_max),
-        color: "#6c757d"
+        value: formatCounter(itemRemaining, counters.item_max),
+        color: "#6c757d",
+        title: `Saldo restante (${counters.item} gasto(s))`
       },
-      { key: "mortes", label: localization["Characteristic.Kills"] || "Abates", value: killCount, color: "#8b0000" },
+      {
+        key: "mortes",
+        label: localization["Characteristic.Kills"] || "Abates",
+        value: killCount,
+        color: "#8b0000"
+      },
       {
         key: "defesa",
         label: localization["Characteristic.DefenseDices"] || "Dados de defesa",
@@ -245,9 +223,8 @@ const PlayerDetailedStatus = ({
         color: "#6610f2",
         title: actorData?.defenseRuleText || undefined
       }
-    ],
-    [counters, actorData?.defenseRuleText, actorData?.defenseDices, actorData?.NumberOfDefenseDices, localization, formatCounter, killCount]
-  )
+    ]
+  }, [counters, actorData?.defenseRuleText, actorData?.defenseDices, actorData?.NumberOfDefenseDices, localization, formatCounter, killCount])
 
   if (!player?.name) {
     return (
@@ -335,7 +312,7 @@ const PlayerDetailedStatus = ({
 
         {/* Status Badge Original */}
         <div className="mb-2">
-          <PlayerStatusBadge player={player} isCurrentPlayer={isCurrentPlayer} localization={localization} />
+          <PlayerStatusBadge player={player} localization={localization} />
         </div>
 
         {/* Resumo Breve da Conta do Jogador (Expansível ao clicar em 👤) */}
@@ -404,11 +381,16 @@ const PlayerDetailedStatus = ({
           <>
             {/* Contadores Básicos */}
             <section className="mb-2" style={STYLES.section} aria-label="Contadores do jogador">
-              <h6 className="text-light mb-2 fw-bold d-flex align-items-center small">
-                <span className="me-2" style={STYLES.iconColor}>
-                  ⚡
+              <h6 className="text-light mb-2 fw-bold d-flex align-items-center justify-content-between small">
+                <span className="d-flex align-items-center">
+                  <span className="me-2" style={STYLES.iconColor}>
+                    ⚡
+                  </span>
+                  {localization["UI.Counters.Special"] || "Contadores"}
                 </span>
-                {localization["UI.Counters.Special"] || "Contadores"}
+                <small className="text-muted fw-normal" style={{ fontSize: "0.7rem" }}>
+                  saldos restantes
+                </small>
               </h6>
               <div className="small">
                 {counterItems.map(({ key, label, value, color, title }) => (
@@ -427,7 +409,11 @@ const PlayerDetailedStatus = ({
                 {actorData?.defenseRuleText && (
                   <small
                     className="text-info d-block mt-1 pt-1"
-                    style={{ fontSize: "0.72rem", lineHeight: 1.3, borderTop: "1px solid rgba(255,255,255,0.08)" }}
+                    style={{
+                      fontSize: "0.72rem",
+                      lineHeight: 1.3,
+                      borderTop: "1px solid rgba(255,255,255,0.08)"
+                    }}
                   >
                     🛡️ {actorData.defenseRuleText}
                   </small>

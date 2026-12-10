@@ -23,7 +23,7 @@ const SwapDefenderControl = ({
         className={`btn btn-sm ${btnClass} w-100`}
         onClick={() => setIsOpen(!isOpen)}
       >
-        🔄 {localization?.['UI.Combat.SwapDefender'] || 'Trocar Defensor'}
+        {localization?.['UI.Combat.SwapDefender'] || '🔄 Trocar Defensor'}
       </button>
 
       {isOpen && (

@@ -37,12 +37,6 @@ function localVercelApiPlugin(env) {
       server.middlewares.use(async (req, res, next) => {
         const cleanPath = (req.url || '').split('?')[0];
 
-        // Espelha os rewrites do vercel.json e mantém /admin.html por compatibilidade.
-        if (cleanPath === '/admin' || cleanPath === '/admin/' || cleanPath === '/admin.html') {
-          req.url = '/admin/index.html';
-          return next();
-        }
-
         if (!cleanPath.startsWith('/api/')) {
           return next();
         }
@@ -50,10 +44,11 @@ function localVercelApiPlugin(env) {
         const apiRoot = path.resolve(process.cwd(), 'api');
         const apiRootWithSep = apiRoot.endsWith(path.sep) ? apiRoot : `${apiRoot}${path.sep}`;
         const relativePath = cleanPath.replace(/^\/api\//, '');
+        const hasPrivateSegment = relativePath.split('/').some((seg) => seg.startsWith('_'));
         const filePath = path.resolve(apiRoot, `${relativePath}.js`);
 
-        // Evita acesso fora da pasta /api (incluindo diretórios irmãos com prefixo parecido)
-        if (!filePath.startsWith(apiRootWithSep) || !fs.existsSync(filePath)) {
+        // Evita acesso fora da pasta /api e bloqueia módulos internos iniciados com "_"
+        if (hasPrivateSegment || !filePath.startsWith(apiRootWithSep) || !fs.existsSync(filePath)) {
           res.statusCode = 404;
           res.setHeader('Content-Type', 'application/json');
           res.end(JSON.stringify({ error: `Rota ${cleanPath} não encontrada` }));
@@ -110,7 +105,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), localVercelApiPlugin(env)],
-    envPrefix: ['VITE_', 'REACT_APP_'],
+    envPrefix: 'VITE_',
     server: {
       port: 3000,
       open: true

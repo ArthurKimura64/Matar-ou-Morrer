@@ -1,5 +1,5 @@
 -- ================================================================
--- MATAR OU MORRER — Schema Setup Completo (v5.5)
+-- MATAR OU MORRER — Schema Setup Completo (v5.9)
 -- Execute no SQL Editor do Supabase ANTES de 02-functions.sql
 -- ================================================================
 
@@ -39,7 +39,50 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
 
 -- ================================
--- 2. TABELA: rooms (Salas de jogo)
+-- 2. TABELA: user_profiles (Perfis de usuário + Tema da Conta)
+-- ================================
+CREATE TABLE IF NOT EXISTS public.user_profiles (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    display_name VARCHAR(50) NOT NULL,
+    avatar_url TEXT,
+    theme VARCHAR(30) DEFAULT 'classic',
+    banned_at TIMESTAMPTZ DEFAULT NULL,
+    ban_reason TEXT DEFAULT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.user_profiles
+ADD COLUMN IF NOT EXISTS theme VARCHAR(30) DEFAULT 'classic';
+ALTER TABLE public.user_profiles
+ALTER COLUMN theme SET DEFAULT 'classic';
+ALTER TABLE public.user_profiles
+ADD COLUMN IF NOT EXISTS theme_preferences JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+COMMENT ON COLUMN public.user_profiles.theme_preferences IS 'Customizações visuais do Studio de Temas (cor de destaque, textura, superfície, bordas, leitura e acessibilidade)';
+
+ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read user_profiles" ON public.user_profiles;
+DROP POLICY IF EXISTS "user_profiles_select_own_or_admin" ON public.user_profiles;
+CREATE POLICY "user_profiles_select_own_or_admin" ON public.user_profiles
+    FOR SELECT USING (auth.uid() = id OR public.is_user_admin());
+
+DROP POLICY IF EXISTS "Users can insert own profile" ON public.user_profiles;
+CREATE POLICY "Users can insert own profile" ON public.user_profiles
+    FOR INSERT WITH CHECK (auth.uid() = id);
+
+DROP POLICY IF EXISTS "Users can update own profile" ON public.user_profiles;
+CREATE POLICY "Users can update own profile" ON public.user_profiles
+    FOR UPDATE USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+
+COMMENT ON TABLE public.user_profiles IS 'Perfis de usuários registrados (vinculados a auth.users). Campos de banimento são protegidos por trigger em 02-functions.sql';
+COMMENT ON COLUMN public.user_profiles.theme IS 'Tema de cores preferido salvo na conta do jogador (padrão: classic)';
+COMMENT ON COLUMN public.user_profiles.banned_at IS 'Timestamp de quando o usuário foi banido (NULL = não banido)';
+COMMENT ON COLUMN public.user_profiles.ban_reason IS 'Motivo do banimento';
+
+-- ================================
+-- 3. TABELA: rooms (Salas de jogo + Controle de Turnos)
 -- ================================
 CREATE TABLE IF NOT EXISTS public.rooms (
     id VARCHAR(6) PRIMARY KEY,
@@ -49,9 +92,17 @@ CREATE TABLE IF NOT EXISTS public.rooms (
     is_active BOOLEAN DEFAULT true,
     match_status VARCHAR(20) DEFAULT NULL,
     match_started_at TIMESTAMPTZ DEFAULT NULL,
+    turn_order JSONB NOT NULL DEFAULT '[]'::jsonb,
+    current_turn_player_id UUID DEFAULT NULL,
+    turn_number INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
     last_activity TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
+
+ALTER TABLE public.rooms
+    ADD COLUMN IF NOT EXISTS turn_order JSONB NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS current_turn_player_id UUID DEFAULT NULL,
+    ADD COLUMN IF NOT EXISTS turn_number INTEGER NOT NULL DEFAULT 1;
 
 ALTER TABLE public.rooms
 DROP CONSTRAINT IF EXISTS rooms_match_status_check;
@@ -70,9 +121,12 @@ CREATE INDEX IF NOT EXISTS idx_rooms_match_status ON public.rooms(match_status);
 COMMENT ON TABLE public.rooms IS 'Salas de jogo do sistema Matar ou Morrer';
 COMMENT ON COLUMN public.rooms.match_status IS 'Status da partida: NULL = sem partida ativa, in_progress = partida em andamento';
 COMMENT ON COLUMN public.rooms.match_started_at IS 'Quando a partida atual começou';
+COMMENT ON COLUMN public.rooms.turn_order IS 'Ordem dos player_ids na partida atual';
+COMMENT ON COLUMN public.rooms.current_turn_player_id IS 'ID do jogador que está no turno atual';
+COMMENT ON COLUMN public.rooms.turn_number IS 'Número da rodada global de turnos na partida';
 
 -- ================================
--- 3. TABELA: players (Dados públicos dos jogadores nas salas)
+-- 4. TABELA: players (Dados públicos dos jogadores nas salas)
 -- ================================
 CREATE TABLE IF NOT EXISTS public.players (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -174,7 +228,21 @@ CREATE POLICY "players_insert_deny" ON public.players
     FOR INSERT WITH CHECK (false);
 
 CREATE POLICY "players_update_own" ON public.players
-    FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+    FOR UPDATE
+    USING (
+        auth.uid() = user_id
+        AND NOT EXISTS (
+            SELECT 1 FROM public.user_profiles up
+            WHERE up.id = auth.uid() AND up.banned_at IS NOT NULL
+        )
+    )
+    WITH CHECK (
+        auth.uid() = user_id
+        AND NOT EXISTS (
+            SELECT 1 FROM public.user_profiles up
+            WHERE up.id = auth.uid() AND up.banned_at IS NOT NULL
+        )
+    );
 
 CREATE POLICY "players_delete_own" ON public.players
     FOR DELETE USING (auth.uid() = user_id);
@@ -213,7 +281,7 @@ COMMENT ON COLUMN public.players.killed_by_player_id IS 'ID do jogador que elimi
 COMMENT ON COLUMN public.players.elimination_order IS 'Ordem de eliminação na partida atual (1 = primeiro eliminado)';
 
 -- ================================
--- 3B. TABELA: player_private_state (Cartas secretas — acesso exclusivo do dono)
+-- 4B. TABELA: player_private_state (Cartas secretas — acesso exclusivo do dono)
 -- ================================
 CREATE TABLE IF NOT EXISTS public.player_private_state (
     player_id UUID PRIMARY KEY REFERENCES public.players(id) ON DELETE CASCADE,
@@ -251,7 +319,63 @@ CREATE INDEX IF NOT EXISTS idx_player_private_state_user_id
 COMMENT ON TABLE public.player_private_state IS 'Estado privado da ficha (cartas escolhidas, itens usados/desbloqueados e anotações). Visível apenas para o próprio dono.';
 
 -- ================================
--- 4. TABELA: combat_notifications (Combates)
+-- 4C. TABELA: room_map_state (Estado isolado do mapa — escrita via RPC)
+-- ================================
+CREATE TABLE IF NOT EXISTS public.room_map_state (
+    room_id VARCHAR(6) PRIMARY KEY REFERENCES public.rooms(id) ON DELETE CASCADE,
+    state JSONB NOT NULL DEFAULT '{"players": {}, "markers": []}'::jsonb,
+    updated_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
+);
+
+ALTER TABLE public.room_map_state ENABLE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+    pol RECORD;
+BEGIN
+    FOR pol IN
+        SELECT policyname
+        FROM pg_policies
+        WHERE schemaname = 'public'
+          AND tablename = 'room_map_state'
+    LOOP
+        EXECUTE format('DROP POLICY IF EXISTS %I ON public.room_map_state', pol.policyname);
+    END LOOP;
+END $$;
+
+CREATE POLICY "room_map_select_member_or_admin" ON public.room_map_state
+    FOR SELECT USING (public.is_user_in_room(room_id) OR public.is_user_admin());
+
+CREATE POLICY "room_map_insert_deny" ON public.room_map_state
+    FOR INSERT WITH CHECK (false);
+
+CREATE POLICY "room_map_update_deny" ON public.room_map_state
+    FOR UPDATE USING (false) WITH CHECK (false);
+
+CREATE POLICY "room_map_delete_deny" ON public.room_map_state
+    FOR DELETE USING (false);
+
+-- Migra dados antigos de rooms.map_state (v5.8) caso a coluna ainda exista e a remove de rooms
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'rooms' AND column_name = 'map_state'
+    ) THEN
+        INSERT INTO public.room_map_state (room_id, state, updated_at)
+        SELECT id, COALESCE(map_state, '{"players": {}, "markers": []}'::jsonb), NOW()
+        FROM public.rooms
+        WHERE map_state IS NOT NULL
+        ON CONFLICT (room_id) DO NOTHING;
+
+        ALTER TABLE public.rooms DROP COLUMN map_state;
+    END IF;
+END $$;
+
+COMMENT ON TABLE public.room_map_state IS 'Posições dos pinos de jogadores e marcadores extras no mapa da sala (isolado de rooms para não disparar Realtime em cascata; modificado apenas via RPC update_room_map_state)';
+
+-- ================================
+-- 5. TABELA: combat_notifications (Combates — escrita apenas via RPCs blindadas)
 -- ================================
 CREATE TABLE IF NOT EXISTS public.combat_notifications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -327,19 +451,8 @@ CREATE POLICY "combat_select_room_member_or_admin" ON public.combat_notification
 CREATE POLICY "combat_insert_deny" ON public.combat_notifications
     FOR INSERT WITH CHECK (false);
 
-CREATE POLICY "combat_update_participants_or_admin" ON public.combat_notifications
-    FOR UPDATE USING (
-        EXISTS (
-            SELECT 1 FROM public.players p
-            WHERE p.user_id = auth.uid()
-              AND (
-                  p.id = attacker_id
-                  OR p.id = defender_id
-                  OR opportunity_attacks_used @> to_jsonb(p.id::text)
-              )
-        )
-        OR public.is_user_admin()
-    );
+CREATE POLICY "combat_update_admin_only" ON public.combat_notifications
+    FOR UPDATE USING (public.is_user_admin()) WITH CHECK (public.is_user_admin());
 
 CREATE POLICY "combat_delete_admin_only" ON public.combat_notifications
     FOR DELETE USING (public.is_user_admin());
@@ -354,46 +467,8 @@ CREATE INDEX IF NOT EXISTS idx_combat_round_data ON public.combat_notifications 
 CREATE INDEX IF NOT EXISTS idx_combat_opportunity_attacks ON public.combat_notifications USING GIN (opportunity_attacks_used);
 CREATE INDEX IF NOT EXISTS idx_combat_group_id ON public.combat_notifications(combat_group_id);
 
-COMMENT ON TABLE public.combat_notifications IS 'Combates entre jogadores, incluindo sistema de espectadores e ataques de oportunidade';
+COMMENT ON TABLE public.combat_notifications IS 'Combates entre jogadores, incluindo sistema de espectadores e ataques de oportunidade (modificados exclusivamente via RPCs SECURITY DEFINER)';
 COMMENT ON COLUMN public.combat_notifications.round_data IS 'Array JSON com dados de cada rodada: [{round, action_type, who_acts, opportunity_attacker_id, opportunity_attacker_name, opportunity_weapon, opportunity_target, attacker, defender, completed}]';
-
--- ================================
--- 5. TABELA: user_profiles (Perfis de usuário + Tema da Conta)
--- ================================
-CREATE TABLE IF NOT EXISTS public.user_profiles (
-    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
-    display_name VARCHAR(50) NOT NULL,
-    avatar_url TEXT,
-    theme VARCHAR(30) DEFAULT 'classic',
-    banned_at TIMESTAMPTZ DEFAULT NULL,
-    ban_reason TEXT DEFAULT NULL,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
-);
-
-ALTER TABLE public.user_profiles
-ADD COLUMN IF NOT EXISTS theme VARCHAR(30) DEFAULT 'classic';
-ALTER TABLE public.user_profiles
-ALTER COLUMN theme SET DEFAULT 'classic';
-
-ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "Public read user_profiles" ON public.user_profiles;
-CREATE POLICY "Public read user_profiles" ON public.user_profiles
-    FOR SELECT USING (auth.role() = 'authenticated');
-
-DROP POLICY IF EXISTS "Users can insert own profile" ON public.user_profiles;
-CREATE POLICY "Users can insert own profile" ON public.user_profiles
-    FOR INSERT WITH CHECK (auth.uid() = id);
-
-DROP POLICY IF EXISTS "Users can update own profile" ON public.user_profiles;
-CREATE POLICY "Users can update own profile" ON public.user_profiles
-    FOR UPDATE USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
-
-COMMENT ON TABLE public.user_profiles IS 'Perfis de usuários registrados (vinculados a auth.users). Campos de banimento são protegidos por trigger em 02-functions.sql';
-COMMENT ON COLUMN public.user_profiles.theme IS 'Tema de cores preferido salvo na conta do jogador (padrão: classic)';
-COMMENT ON COLUMN public.user_profiles.banned_at IS 'Timestamp de quando o usuário foi banido (NULL = não banido)';
-COMMENT ON COLUMN public.user_profiles.ban_reason IS 'Motivo do banimento';
 
 -- ================================
 -- 6. TABELA: user_stats (Estatísticas de usuário)
@@ -505,7 +580,7 @@ CREATE INDEX IF NOT EXISTS idx_match_participants_killed_by_user
 COMMENT ON TABLE public.match_participants IS 'Participantes e resultados de cada partida (gravados exclusivamente por RPCs SECURITY DEFINER)';
 
 -- ================================
--- 9. TABELA: app_settings (Configurações do app)
+-- 9. TABELA: app_settings (Configurações do app e versão do schema)
 -- ================================
 CREATE TABLE IF NOT EXISTS public.app_settings (
     key TEXT PRIMARY KEY,
@@ -526,6 +601,10 @@ CREATE POLICY "No direct write app_settings" ON public.app_settings
 INSERT INTO public.app_settings (key, value)
 VALUES ('registration_open', 'true')
 ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO public.app_settings (key, value, updated_at)
+VALUES ('schema_version', '5.9', NOW())
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
 
 -- ================================
 -- 10. TABELA: admin_audit_log (Log de auditoria admin)
@@ -573,4 +652,4 @@ END $$;
 
 NOTIFY pgrst, 'reload schema';
 
-SELECT 'SCHEMA SETUP v5.5 CONCLUÍDO!' AS status;
+SELECT 'SCHEMA SETUP v5.9 CONCLUÍDO!' AS status;

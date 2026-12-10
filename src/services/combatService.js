@@ -1,19 +1,21 @@
 import { supabase } from '../config/supabaseClient';
 
+const COMBAT_COLUMNS =
+  'id, room_id, attacker_id, defender_id, attacker_name, defender_name, attack_data, defender_weapon, allow_counter_attack, allow_opportunity_attacks, opportunity_attacks_used, status, combat_phase, current_round, total_rounds, round_data, combat_group_id, attacker_shared_roll, attacker_defense_dices, defender_defense_dices, created_at, updated_at';
+
 /**
  * ============================================================================
  * SERVIÇO DE COMBATE (combatService.js)
  * ============================================================================
- * Centraliza todas as leituras, gravações e RPCs da tabela
- * `combat_notifications`, mantendo o padrão:
- * Tela -> Hook (useCombatSync) -> Service (CombatService) -> Supabase.
+ * Centraliza todas as leituras e RPCs blindadas da tabela `combat_notifications`.
+ * Nenhuma escrita direta via .update() é feita pelo cliente.
  * ============================================================================
  */
 export class CombatService {
   static async getActiveCombats(roomId) {
     const { data, error } = await supabase
       .from('combat_notifications')
-      .select('*')
+      .select(COMBAT_COLUMNS)
       .eq('room_id', roomId)
       .in('status', ['pending', 'in_progress'])
       .order('created_at', { ascending: true })
@@ -49,24 +51,73 @@ export class CombatService {
     return { success: true, data };
   }
 
-  static async updateCombat(combatId, fields) {
-    const { error } = await supabase
-      .from('combat_notifications')
-      .update({ ...fields, updated_at: new Date().toISOString() })
-      .eq('id', combatId);
+  static async updateCombatEquipment({ combatId, weapon = null, defenseDices = null }) {
+    const { data, error } = await supabase.rpc('update_combat_equipment', {
+      p_combat_id: combatId,
+      p_weapon: weapon,
+      p_defense_dices: defenseDices
+    });
 
-    if (error) return { success: false, error: error.message };
-    return { success: true };
+    if (error || (data && data.success === false)) {
+      return {
+        success: false,
+        error: data?.error || error?.message || 'Erro ao atualizar equipamento no combate'
+      };
+    }
+    return { success: true, data };
   }
 
-  static async updateCombatGroup(groupId, fields) {
-    const { error } = await supabase
-      .from('combat_notifications')
-      .update({ ...fields, updated_at: new Date().toISOString() })
-      .eq('combat_group_id', groupId);
+  static async advanceCombatRound(combatId) {
+    const { data, error } = await supabase.rpc('advance_combat_round', {
+      p_combat_id: combatId
+    });
 
-    if (error) return { success: false, error: error.message };
-    return { success: true };
+    if (error || (data && data.success === false)) {
+      return {
+        success: false,
+        error: data?.error || error?.message || 'Erro ao avançar rodada'
+      };
+    }
+    return { success: true, data };
+  }
+
+  static async manageCombatRounds({
+    combatId,
+    action,
+    whoActs = null,
+    fromIndex = null,
+    toIndex = null
+  }) {
+    const { data, error } = await supabase.rpc('manage_combat_rounds', {
+      p_combat_id: combatId,
+      p_action: action,
+      p_who_acts: whoActs,
+      p_from_index: fromIndex,
+      p_to_index: toIndex
+    });
+
+    if (error || (data && data.success === false)) {
+      return {
+        success: false,
+        error: data?.error || error?.message || 'Erro ao gerenciar rodadas'
+      };
+    }
+    return { success: true, data };
+  }
+
+  static async swapCombatDefender(combatId, newDefenderId) {
+    const { data, error } = await supabase.rpc('swap_combat_defender', {
+      p_combat_id: combatId,
+      p_new_defender_id: newDefenderId
+    });
+
+    if (error || (data && data.success === false)) {
+      return {
+        success: false,
+        error: data?.error || error?.message || 'Erro ao trocar defensor'
+      };
+    }
+    return { success: true, data };
   }
 
   static async updateCombatRoll({ combatId, roundIndex, isAttacker, roll, total, allowAdjust = false }) {
@@ -156,21 +207,35 @@ export class CombatService {
   }
 
   static async cancelCombat({ combatId, combatGroupId = null }) {
-    if (combatGroupId) {
-      return this.updateCombatGroupPhase(combatGroupId, 'cancel_all');
+    const { data, error } = await supabase.rpc('cancel_combat', {
+      p_combat_id: combatGroupId ? null : combatId,
+      p_combat_group_id: combatGroupId || null,
+      p_player_id: null
+    });
+
+    if (error || (data && data.success === false)) {
+      return {
+        success: false,
+        error: data?.error || error?.message || 'Erro ao encerrar combate'
+      };
     }
-    return this.updateCombat(combatId, { status: 'cancelled' });
+    return { success: true, data };
   }
 
   static async cancelPlayerCombats(playerId) {
     if (!playerId) return { success: true };
-    const { error } = await supabase
-      .from('combat_notifications')
-      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
-      .or(`attacker_id.eq.${playerId},defender_id.eq.${playerId}`)
-      .in('status', ['pending', 'in_progress']);
+    const { data, error } = await supabase.rpc('cancel_combat', {
+      p_combat_id: null,
+      p_combat_group_id: null,
+      p_player_id: playerId
+    });
 
-    if (error) return { success: false, error: error.message };
-    return { success: true };
+    if (error || (data && data.success === false)) {
+      return {
+        success: false,
+        error: data?.error || error?.message || 'Erro ao cancelar combates do jogador'
+      };
+    }
+    return { success: true, data };
   }
 }

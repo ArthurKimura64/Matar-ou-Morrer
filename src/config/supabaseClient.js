@@ -10,22 +10,38 @@ import { createClient } from '@supabase/supabase-js';
  * ============================================================================
  */
 
-const supabaseUrl =
-  import.meta.env.VITE_SUPABASE_URL || import.meta.env.REACT_APP_SUPABASE_URL;
-const supabaseAnonKey =
-  import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.REACT_APP_SUPABASE_ANON_KEY;
+const buildTimeConfig = {
+  url: import.meta.env.VITE_SUPABASE_URL,
+  anonKey: import.meta.env.VITE_SUPABASE_ANON_KEY
+};
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('Variáveis de ambiente VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY são obrigatórias.');
+async function loadSupabaseConfig() {
+  if (buildTimeConfig.url && buildTimeConfig.anonKey) {
+    return buildTimeConfig;
+  }
+
+  const response = await fetch('/api/public-config');
+  const runtimeConfig = await response.json();
+
+  if (!response.ok) {
+    throw new Error(runtimeConfig.error || 'Não foi possível carregar a configuração pública do Supabase.');
+  }
+
+  const config = {
+    url: buildTimeConfig.url || runtimeConfig.supabaseUrl,
+    anonKey: buildTimeConfig.anonKey || runtimeConfig.supabaseAnonKey
+  };
+
+  if (!config.url || !config.anonKey) {
+    throw new Error('VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY precisam estar configuradas.');
+  }
+
+  return config;
 }
 
-// Salva no localStorage para que o painel administrativo possa ler as mesmas chaves públicas
-if (supabaseUrl && supabaseAnonKey) {
-  localStorage.setItem('supabase_url', supabaseUrl);
-  localStorage.setItem('supabase_key', supabaseAnonKey);
-}
+export const supabaseConfig = await loadSupabaseConfig();
 
-export const supabase = createClient(supabaseUrl || '', supabaseAnonKey || '', {
+export const supabase = createClient(supabaseConfig.url, supabaseConfig.anonKey, {
   realtime: {
     params: {
       eventsPerSecond: 10

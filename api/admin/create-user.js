@@ -1,4 +1,4 @@
-const { verifyAdmin, getServiceClient } = require("./middleware")
+const { verifyAdmin, getServiceClient } = require("./_middleware")
 
 module.exports = async function handler(req, res) {
   // Apenas POST

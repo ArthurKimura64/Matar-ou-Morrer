@@ -3,13 +3,18 @@
    ========================================================================== */
 
 @keyframes pulseCombatAlert {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(-50%) scale(1);
-    box-shadow: 0 0 25px rgba(245, 158, 11, 0.9), 0 0 50px rgba(245, 158, 11, 0.6);
+    box-shadow:
+      0 0 25px rgba(245, 158, 11, 0.9),
+      0 0 50px rgba(245, 158, 11, 0.6);
   }
   50% {
     transform: translateY(-50%) scale(1.08);
-    box-shadow: 0 0 35px rgba(245, 158, 11, 1), 0 0 70px rgba(245, 158, 11, 0.8);
+    box-shadow:
+      0 0 35px rgba(245, 158, 11, 1),
+      0 0 70px rgba(245, 158, 11, 0.8);
   }
 }
 
@@ -64,6 +69,45 @@
   margin: 0 2px;
 }
 
+.round-dot-move-btn {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: #fbbf24;
+  border: none;
+  font-size: 9px;
+  line-height: 1;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10;
+  color: #111111;
+  font-weight: bold;
+  padding: 0;
+}
+
+.round-dot-move-btn:hover {
+  background: #fde047;
+}
+
+.round-dot-move-btn.move-left {
+  left: -10px;
+  top: 50%;
+  margin-top: -8px;
+}
+
+.round-dot-move-btn.move-right {
+  right: -10px;
+  top: 50%;
+  margin-top: -8px;
+}
+
+.round-dot-container:hover .round-dot-move-btn {
+  display: flex;
+}
+
 .round-dot-number {
   position: absolute;
   top: 50%;
@@ -76,9 +120,15 @@
   pointer-events: none;
 }
 
-.round-dot-attack      { background: #ef4444; }
-.round-dot-counter     { background: #3b82f6; }
-.round-dot-opportunity { background: #f59e0b; }
+.round-dot-attack {
+  background: #ef4444;
+}
+.round-dot-counter {
+  background: #3b82f6;
+}
+.round-dot-opportunity {
+  background: #f59e0b;
+}
 
 .round-dot-active {
   opacity: 1;
@@ -156,7 +206,12 @@
 
 .defense-slider {
   height: 8px;
-  background: linear-gradient(90deg, rgba(239, 68, 68, 0.35) 0%, rgba(245, 158, 11, 0.55) 50%, rgba(16, 185, 129, 0.75) 100%);
+  background: linear-gradient(
+    90deg,
+    rgba(239, 68, 68, 0.35) 0%,
+    rgba(245, 158, 11, 0.55) 50%,
+    rgba(16, 185, 129, 0.75) 100%
+  );
   border-radius: 5px;
   cursor: pointer;
 }
@@ -293,17 +348,17 @@
 }
 
 .dice-all-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
   border: none;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: bold;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0.75;
+  opacity: 0.85;
   transition: opacity 0.15s ease;
 }
 
@@ -338,7 +393,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding-top: 32px;
+  padding-top: 36px;
 }
 
 .die-adjust-controls {
@@ -363,14 +418,14 @@
 .die-adjust-btn {
   color: white;
   border: 1px solid rgba(255, 255, 255, 0.3);
-  border-radius: 4px;
-  width: 24px;
-  height: 24px;
+  border-radius: 5px;
+  width: 28px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: bold;
   padding: 0;
 }
@@ -379,7 +434,18 @@
 .die-adjust-down   { background: #ef4444; }
 .die-adjust-remove { background: #52525b; }
 
-/* Botões de Rolar e Avançar Rodada */
+@media (max-width: 768px) {
+  .die-adjustable-wrapper {
+    padding-top: 42px;
+  }
+  .die-adjust-btn,
+  .dice-all-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+}
+
 /* Botões de Rolar e Avançar Rodada */
 .btn-combat-roll-inline {
   width: 100%;
@@ -396,7 +462,9 @@
   background: linear-gradient(180deg, #10b981 0%, #059669 100%);
   color: #ffffff;
   margin-top: 12px;
-  transition: filter 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    filter 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .btn-combat-roll-inline:hover:not(:disabled) {
@@ -426,7 +494,9 @@
   gap: 10px;
   background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
   color: #111111;
-  transition: filter 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    filter 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .btn-combat-advance:hover {
@@ -588,8 +658,12 @@
   background: var(--kod-bg-card-inner);
 }
 
-.result-player.attacker-result { border-left: 3px solid #ef4444; }
-.result-player.defender-result { border-left: 3px solid #3b82f6; }
+.result-player.attacker-result {
+  border-left: 3px solid #ef4444;
+}
+.result-player.defender-result {
+  border-left: 3px solid #3b82f6;
+}
 
 .result-player-name {
   display: flex;
@@ -619,4 +693,124 @@
   min-width: 34px;
   min-height: 34px;
   border-radius: 5px;
+}
+
+/* ==========================================================================
+   LAYOUT FIXO DA GAVETA DE COMBATE (HEADER + SCROLL + FOOTER)
+   ========================================================================== */
+
+.combat-sidebar {
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+.combat-sidebar-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.combat-view-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.combat-view-top {
+  flex-shrink: 0;
+  padding: 10px 12px 0;
+}
+
+.combat-view-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px 12px;
+  overscroll-behavior: contain;
+}
+
+.combat-view-footer {
+  flex-shrink: 0;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--kod-border-subtle);
+  background: var(--kod-bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Compactação dos cards para caber o duelo 1v1 sem rolagem excessiva */
+.combat-sidebar .combat-round-header {
+  padding: 8px 12px;
+}
+
+.combat-sidebar .round-info {
+  margin-bottom: 6px;
+}
+
+.combat-sidebar .combatants-container {
+  gap: 8px;
+}
+
+.combat-sidebar .combatant-card {
+  padding: 12px;
+}
+
+.combat-sidebar .combatant-header {
+  margin-bottom: 4px;
+}
+
+.combat-sidebar .combatant-icon {
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+}
+
+.combat-sidebar .combatant-name {
+  font-size: 15px;
+}
+
+.combat-sidebar .combatant-weapon {
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.combat-sidebar .vs-divider {
+  margin: 0;
+}
+
+.combat-sidebar .vs-text {
+  font-size: 13px;
+  padding: 2px 12px;
+}
+
+.combat-sidebar .die-number,
+.combat-sidebar .die-animated-inline {
+  font-size: 22px;
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.combat-sidebar .combatant-result,
+.combat-sidebar .dice-result-inline {
+  margin-top: 8px;
+}
+
+.combat-sidebar .btn-combat-roll-inline {
+  margin-top: 8px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+
+.combat-sidebar .btn-combat-advance {
+  padding: 10px 16px;
+  font-size: 15px;
+}
+
+.combat-sidebar .combat-results-header {
+  padding: 12px;
 }

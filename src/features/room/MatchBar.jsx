@@ -1,19 +1,30 @@
-import React, { useState, useCallback } from "react"
-import { RoomService } from "../../services/roomService"
+import React, { useCallback, useState } from "react"
 import BaseModal from "../../components/BaseModal"
 import ConfirmModal from "../../components/ConfirmModal"
+import { useRoomContext } from "../../context/RoomContext"
+import { RoomService } from "../../services/roomService"
 
 const MatchBar = ({
-  room,
+  room: roomProp,
   roomId: roomIdProp,
-  currentPlayer,
-  players = [],
+  currentPlayer: currentPlayerProp,
+  players: playersProp,
   matchStatus: matchStatusProp,
-  isAlive = true,
-  isInMatch = false,
+  isAlive: isAliveProp,
+  isInMatch: isInMatchProp,
   onMatchUpdate,
-  localization = {}
+  localization: localizationProp
 }) => {
+  const ctx = useRoomContext()
+  const room = roomProp ?? ctx?.roomData
+  const roomId = roomIdProp ?? ctx?.roomId ?? room?.id
+  const currentPlayer = currentPlayerProp ?? ctx?.currentPlayerData
+  const players = playersProp ?? ctx?.players ?? []
+  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (ctx?.matchStatus ?? room?.match_status)
+  const isAlive = isAliveProp !== undefined ? isAliveProp : (ctx?.isAlive ?? true)
+  const isInMatch = isInMatchProp !== undefined ? isInMatchProp : (ctx?.isInMatch ?? false)
+  const localization = localizationProp ?? ctx?.localization ?? {}
+
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState(null)
   const [showEliminateModal, setShowEliminateModal] = useState(false)
@@ -25,12 +36,9 @@ const MatchBar = ({
     if (!loading) setShowEliminateModal(false)
   }, [loading])
 
-  const roomId = roomIdProp || room?.id
-  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : room?.match_status
-
   const connectedPlayers = players.filter((p) => p.is_connected !== false)
   const readyPlayers = connectedPlayers.filter((p) => p.status === "ready" || p.status === "playing")
-  
+
   const matchParticipants = players.filter((p) => p.in_match === true)
   const alivePlayers = matchParticipants.filter((p) => p.is_alive !== false)
 
@@ -41,11 +49,7 @@ const MatchBar = ({
 
   const isMaster = Boolean(room?.master_player_id && currentPlayer?.id && room.master_player_id === currentPlayer.id)
   const isLastSurvivor =
-    matchStatus === "in_progress" &&
-    isInMatch &&
-    isAlive &&
-    alivePlayers.length === 1 &&
-    alivePlayers[0]?.id === currentPlayer?.id
+    matchStatus === "in_progress" && isInMatch && isAlive && alivePlayers.length === 1 && alivePlayers[0]?.id === currentPlayer?.id
 
   const notifyParent = (roomPatch = null) => {
     if (onMatchUpdate) onMatchUpdate(roomPatch)
@@ -139,133 +143,116 @@ const MatchBar = ({
 
   return (
     <>
-      <section
-        className={`card mb-3 ${
-          matchStatus === "in_progress" ?
-            isLastSurvivor ? "border-warning"
-            : "border-danger"
-          : canStartMatch ? "border-success"
-          : "border-secondary"
-        }`}
-      >
-        <div className="card-body py-2 px-3">
-          <div className="d-flex flex-row justify-content-between align-items-center flex-wrap gap-2 w-100">
-            {!matchStatus && (
-              <>
-                <div className="d-flex align-items-center gap-2 flex-wrap text-start">
-                  <span className="fw-bold text-white">⚔️ {localization["UI.Match.Preparation"] || "Preparação da Partida"}</span>
-                  <span className={`badge ${allPlayersReady ? "bg-success" : "bg-secondary"}`}>
-                    {readyPlayers.length} / {connectedPlayers.length} {localization["UI.Match.PlayersReady"] || "prontos"}
-                  </span>
-                  {!hasMinPlayers ?
-                    <small className="text-muted">({localization["UI.Match.MinTwoPlayers"] || "Mínimo de 2 jogadores na sala para iniciar"})</small>
-                  : !allPlayersReady ?
-                    <small className="text-muted">
-                      ({localization["UI.Match.WaitAllReady"] || `Aguardando todos ficarem prontos (falta ${pendingCount})`})
-                    </small>
-                  : null}
-                </div>
+      <section className="room-hud-row room-hud-match" aria-label="Status da partida">
+        <div className="d-flex flex-row justify-content-between align-items-center flex-wrap gap-2 w-100">
+          {!matchStatus && (
+            <>
+              <div className="d-flex align-items-center gap-2 flex-wrap text-start">
+                <span className="fw-bold text-white small">⚔️ {localization["UI.Match.Preparation"] || "Preparação da Partida"}</span>
+                <span className={`badge ${allPlayersReady ? "bg-success" : "bg-secondary"}`}>
+                  {readyPlayers.length} / {connectedPlayers.length} {localization["UI.Match.PlayersReady"] || "prontos"}
+                </span>
+                {!hasMinPlayers ?
+                  <small className="text-muted">({localization["UI.Match.MinTwoPlayers"] || "Mínimo de 2 jogadores na sala para iniciar"})</small>
+                : !allPlayersReady ?
+                  <small className="text-muted">
+                    ({localization["UI.Match.WaitAllReady"] || `Aguardando todos ficarem prontos (falta ${pendingCount})`})
+                  </small>
+                : null}
+              </div>
 
-                <button type="button" className="btn btn-success btn-sm px-3 fw-bold" disabled={!canStartMatch || loading} onClick={handleStartMatch}>
-                  {loading ? "⏳ Iniciando..." : `⚔️ ${localization["UI.Match.StartMatch"] || "Iniciar Partida"}`}
-                </button>
-              </>
-            )}
-
-            {matchStatus === "in_progress" && (
-              <>
-                <div className="d-flex align-items-center gap-2 flex-wrap text-start">
-                  <span className="badge bg-danger">🔥 {localization["UI.Match.InProgress"] || "Partida em Andamento"}</span>
-                  <span className="badge bg-secondary">
-                    🟢 {alivePlayers.length}{" "}
-                    {alivePlayers.length === 1
-                      ? localization["UI.Match.SurvivorSingular"] || "sobrevivente"
-                      : localization["UI.Match.SurvivorPlural"] || "sobreviventes"}
-                  </span>
-
-                  {!isInMatch && (
-                    <span className="badge bg-dark border border-info text-info">
-                      👁️ Espectador — monte seu personagem para a próxima partida
-                    </span>
-                  )}
-
-                  {isInMatch && !isAlive && (
-                    <span className="badge bg-dark border border-danger text-danger">
-                      💀 {localization["UI.Match.YouAreEliminated"] || "Você foi eliminado"}
-                      {currentPlayer?.elimination_order ? ` (#${currentPlayer.elimination_order})` : ""}
-                    </span>
-                  )}
-                </div>
-
-                <div className="d-flex align-items-center gap-2 flex-wrap">
-                  {isInMatch && isAlive && !isLastSurvivor && (
-                    <button
-                      type="button"
-                      className="btn btn-outline-danger btn-sm"
-                      disabled={loading}
-                      onClick={() => {
-                        setSelectedKillerId(null)
-                        setShowEliminateModal(true)
-                      }}
-                    >
-                      💀 {localization["UI.Match.DeclareEliminated"] || "Fui Eliminado"}
-                    </button>
-                  )}
-
-                  {isLastSurvivor && (
-                    <button
-                      type="button"
-                      className="btn btn-warning btn-sm fw-bold px-3"
-                      disabled={loading}
-                      onClick={() => setShowVictoryModal(true)}
-                    >
-                      {loading ? "⏳ Salvando..." : `🏆 ${localization["UI.Match.DeclareVictory"] || "Declarar Vitória e Encerrar"}`}
-                    </button>
-                  )}
-
-                  {isMaster && (
-                    <button
-                      type="button"
-                      className="btn btn-outline-secondary btn-sm"
-                      disabled={loading}
-                      onClick={() => setShowCancelModal(true)}
-                      title="Cancelar partida em andamento sem salvar no histórico"
-                    >
-                      ⏹️ Cancelar
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-
-          {errorMsg && (
-            <div className="alert alert-danger py-1 px-2 mt-2 mb-0 small d-flex justify-content-between align-items-center">
-              <span>⚠️ {errorMsg}</span>
-              <button type="button" className="btn btn-sm btn-outline-light py-0 px-1" onClick={() => setErrorMsg(null)}>
-                ✕
+              <button type="button" className="btn btn-success btn-sm px-3 fw-bold" disabled={!canStartMatch || loading} onClick={handleStartMatch}>
+                {loading ? "⏳ Iniciando..." : localization["UI.Match.StartMatch"] || "🏁 Iniciar Partida"}
               </button>
-            </div>
+            </>
+          )}
+
+          {matchStatus === "in_progress" && (
+            <>
+              <div className="d-flex align-items-center gap-2 flex-wrap text-start">
+                <span className="badge bg-danger">🔥 {localization["UI.Match.InProgress"] || "Partida em Andamento"}</span>
+                <span className="badge bg-secondary">
+                  🟢 {alivePlayers.length}{" "}
+                  {alivePlayers.length === 1 ?
+                    localization["UI.Match.SurvivorSingular"] || "sobrevivente"
+                  : localization["UI.Match.SurvivorPlural"] || "sobreviventes"}
+                </span>
+
+                {!isInMatch && (
+                  <span className="badge bg-dark border border-info text-info">👁️ Espectador — monte seu personagem para a próxima partida</span>
+                )}
+
+                {isInMatch && !isAlive && (
+                  <span className="badge bg-dark border border-danger text-danger">
+                    💀 {localization["UI.Match.YouAreEliminated"] || "Você foi eliminado"}
+                    {currentPlayer?.elimination_order ? ` (#${currentPlayer.elimination_order})` : ""}
+                  </span>
+                )}
+              </div>
+
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                {isInMatch && isAlive && !isLastSurvivor && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-danger btn-sm"
+                    disabled={loading}
+                    onClick={() => {
+                      setSelectedKillerId(null)
+                      setShowEliminateModal(true)
+                    }}
+                  >
+                    {localization["UI.Match.DeclareEliminated"] || "☠️ Fui Eliminado"}
+                  </button>
+                )}
+
+                {isLastSurvivor && (
+                  <button type="button" className="btn btn-warning btn-sm fw-bold px-3" disabled={loading} onClick={() => setShowVictoryModal(true)}>
+                    {loading ? "⏳ Salvando..." : localization["UI.Match.DeclareVictory"] || "🏆 Sou o Vencedor!"}
+                  </button>
+                )}
+
+                {isMaster && (
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm"
+                    disabled={loading}
+                    onClick={() => setShowCancelModal(true)}
+                    title="Cancelar partida em andamento sem salvar no histórico"
+                  >
+                    ⏹️ Cancelar
+                  </button>
+                )}
+              </div>
+            </>
           )}
         </div>
+
+        {errorMsg && (
+          <div className="alert alert-danger py-1 px-2 mt-2 mb-0 small d-flex justify-content-between align-items-center" role="alert">
+            <span>⚠️ {errorMsg}</span>
+            <button type="button" className="btn btn-sm btn-outline-light py-0 px-1" aria-label="Fechar erro" onClick={() => setErrorMsg(null)}>
+              ✕
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Modal Visual de Eliminação */}
       <BaseModal
         show={showEliminateModal}
         onClose={closeEliminateModal}
-        title={`💀 ${localization['UI.Match.ConfirmElimination'] || "Declarar Eliminação"}`}
-        subtitle={localization['UI.Match.WhoKilledYou'] || "Quem eliminou você nesta rodada?"}
+        title={`💀 ${localization["UI.Match.DeclareEliminationTitle"] || "Declarar Eliminação"}`}
+        subtitle={localization["UI.Match.WhoKilledYou"] || "Quem eliminou você nesta rodada?"}
         borderVariant="danger"
         maxWidth="520px"
         disableClose={loading}
         footer={
           <>
             <button type="button" className="btn btn-secondary btn-sm px-3" onClick={closeEliminateModal} disabled={loading}>
-              {localization['UI.Common.Cancel'] || "Cancelar"}
+              {localization["UI.Common.Cancel"] || "Cancelar"}
             </button>
             <button type="button" className="btn btn-danger btn-sm fw-bold px-4" onClick={handleDeclareElimination} disabled={loading}>
-              {loading ? "⏳ Confirmando..." : `💀 ${localization['UI.Match.ConfirmElimination'] || "Confirmar Eliminação"}`}
+              {loading ? "⏳ Confirmando..." : localization["UI.Match.ConfirmElimination"] || "☠️ Confirmar Eliminação"}
             </button>
           </>
         }
@@ -276,13 +263,15 @@ const MatchBar = ({
             const isOpponentDead = p.is_alive === false
 
             return (
-              <div
+              <button
                 key={p.id}
-                onClick={() => !loading && setSelectedKillerId(p.id)}
-                className={`card cursor-pointer ${isSelected ? "border-danger bg-danger bg-opacity-25" : "border-secondary"}`}
-                style={{ cursor: "pointer" }}
+                type="button"
+                disabled={loading}
+                aria-pressed={isSelected}
+                onClick={() => setSelectedKillerId(p.id)}
+                className={`card w-100 text-start p-0 cursor-pointer ${isSelected ? "border-danger bg-danger bg-opacity-25" : "border-secondary"}`}
               >
-                <div className="card-body py-2 px-3 d-flex flex-row justify-content-between align-items-center gap-2">
+                <span className="card-body py-2 px-3 d-flex flex-row justify-content-between align-items-center gap-2 w-100">
                   <div className="d-flex align-items-center gap-2 text-start">
                     <span style={{ fontSize: "1.1rem" }}>⚔️</span>
                     <div>
@@ -294,18 +283,20 @@ const MatchBar = ({
                           </span>
                         )}
                       </div>
-                      {(p.match_character_name || p.character_name) && <small className="text-muted">🎭 {(p.match_character_name || p.character_name)}</small>}
+                      {(p.match_character_name || p.character_name) && (
+                        <small className="text-muted">🎭 {p.match_character_name || p.character_name}</small>
+                      )}
                     </div>
                   </div>
                   <span className={`badge flex-shrink-0 ${isSelected ? "bg-danger text-white" : "bg-dark border border-secondary text-muted"}`}>
                     {isSelected ? "✓ Selecionado" : "Selecionar"}
                   </span>
-                </div>
-              </div>
+                </span>
+              </button>
             )
           })}
 
-          <div
+          <button type="button" aria-pressed={selectedKillerId === null}
             onClick={() => !loading && setSelectedKillerId(null)}
             className={`card cursor-pointer ${selectedKillerId === null ? "border-warning bg-warning bg-opacity-25" : "border-secondary"}`}
             style={{ cursor: "pointer" }}
@@ -324,14 +315,14 @@ const MatchBar = ({
                 {selectedKillerId === null ? "✓ Selecionado" : "Selecionar"}
               </span>
             </div>
-          </div>
+          </button>
         </div>
       </BaseModal>
 
       {/* Confirmação de Vitória */}
       <ConfirmModal
         show={showVictoryModal}
-        title={`🏆 ${localization["UI.Match.DeclareVictory"] || "Declarar Vitória"}`}
+        title={localization["UI.Match.DeclareVictory"] || "🏆 Declarar Vitória"}
         message={localization["UI.Match.ConfirmVictory"] || "Você tem certeza que deseja declarar vitória e encerrar a partida?"}
         confirmLabel={localization["UI.Match.DeclareVictory"] || "Confirmar Vitória"}
         cancelLabel={localization["UI.Common.Cancel"] || "Cancelar"}

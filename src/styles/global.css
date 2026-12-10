@@ -4,13 +4,13 @@
 
 body {
   margin: 0;
-  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+  font-family: var(--kod-font-body);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+  font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New", monospace;
 }
 
 .position-fixed {
@@ -33,7 +33,12 @@ code {
    TIPOGRAFIA, TEXTOS E FUNDOS ADAPTÁVEIS AO TEMA
    ========================================================================== */
 
-h1, h2, h3, h4, h5, h6 {
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.55);
 }
 
@@ -85,48 +90,95 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* Fundos dinâmicos conectados ao tema */
-.bg-dark      { background-color: var(--kod-bg-surface) !important; }
-.bg-secondary { background-color: var(--kod-btn-sec-bg) !important; }
-.bg-primary   { background-color: #2563eb !important; }
-.bg-success   { background-color: #059669 !important; }
-.bg-danger    { background-color: #dc2626 !important; }
-.bg-warning   { background-color: #f59e0b !important; }
-.bg-info      { background-color: #0891b2 !important; }
+.bg-dark {
+  background-color: var(--kod-bg-surface) !important;
+}
+.bg-secondary {
+  background-color: var(--kod-btn-sec-bg) !important;
+}
+.bg-primary {
+  background-color: #2563eb !important;
+}
+.bg-success {
+  background-color: #059669 !important;
+}
+.bg-danger {
+  background-color: #dc2626 !important;
+}
+.bg-warning {
+  background-color: #f59e0b !important;
+}
+.bg-info {
+  background-color: #0891b2 !important;
+}
 
 /* Fundos translúcidos (.bg-opacity-25) */
-.bg-dark.bg-opacity-25      { background-color: rgba(0, 0, 0, 0.45) !important; }
-.bg-secondary.bg-opacity-25 { background-color: var(--kod-bg-card-inner) !important; }
-.bg-primary.bg-opacity-25   { background-color: rgba(59, 130, 246, 0.22) !important; }
-.bg-success.bg-opacity-25   { background-color: rgba(16, 185, 129, 0.22) !important; }
-.bg-danger.bg-opacity-25    { background-color: rgba(239, 68, 68, 0.22) !important; }
-.bg-warning.bg-opacity-25   { background-color: rgba(245, 158, 11, 0.22) !important; }
-.bg-info.bg-opacity-25      { background-color: rgba(6, 182, 212, 0.22) !important; }
+.bg-dark.bg-opacity-25 {
+  background-color: rgba(0, 0, 0, 0.45) !important;
+}
+.bg-secondary.bg-opacity-25 {
+  background-color: var(--kod-bg-card-inner) !important;
+}
+.bg-primary.bg-opacity-25 {
+  background-color: rgba(59, 130, 246, 0.22) !important;
+}
+.bg-success.bg-opacity-25 {
+  background-color: rgba(16, 185, 129, 0.22) !important;
+}
+.bg-danger.bg-opacity-25 {
+  background-color: rgba(239, 68, 68, 0.22) !important;
+}
+.bg-warning.bg-opacity-25 {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+}
+.bg-info.bg-opacity-25 {
+  background-color: rgba(6, 182, 212, 0.22) !important;
+}
 
 /* ==========================================================================
    BORDAS ESTRUTURAIS (DO TEMA) E SEMÂNTICAS (DO JOGO)
    ========================================================================== */
 
-.border-light     { border-color: var(--kod-border-subtle) !important; }
-.border-secondary { border-color: var(--kod-border-strong) !important; }
-.border-primary   { border-color: rgb(var(--kod-primary-rgb)) !important; }
-.border-success   { border-color: rgb(var(--kod-success-rgb)) !important; }
-.border-danger    { border-color: rgb(var(--kod-danger-rgb)) !important; }
-.border-warning   { border-color: rgb(var(--kod-warning-rgb)) !important; }
-.border-info      { border-color: rgb(var(--kod-info-rgb)) !important; }
+.border-light {
+  border-color: var(--kod-border-subtle) !important;
+}
+.border-secondary {
+  border-color: var(--kod-border-strong) !important;
+}
+.border-primary {
+  border-color: rgb(var(--kod-primary-rgb)) !important;
+}
+.border-success {
+  border-color: rgb(var(--kod-success-rgb)) !important;
+}
+.border-danger {
+  border-color: rgb(var(--kod-danger-rgb)) !important;
+}
+.border-warning {
+  border-color: rgb(var(--kod-warning-rgb)) !important;
+}
+.border-info {
+  border-color: rgb(var(--kod-info-rgb)) !important;
+}
 .border-purple,
-.border-violet    { border-color: rgb(var(--kod-purple-rgb)) !important; }
+.border-violet {
+  border-color: rgb(var(--kod-purple-rgb)) !important;
+}
 
 /* ==========================================================================
    CARTÕES, TABELAS (RANKING/PERFIL), LISTAS E ALERTAS
    ========================================================================== */
 
 .card {
-  border-radius: 12px !important;
+  border-radius: var(--kod-radius-card, 12px) !important;
   background-color: var(--kod-bg-card) !important;
   border: 1px solid var(--kod-border-subtle);
   box-shadow: var(--kod-card-shadow);
   color: var(--kod-text-main);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
 }
 
 .card-header {
@@ -173,31 +225,70 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--kod-text-main) !important;
 }
 
+.list-group-flush > .list-group-item {
+  border-width: 0 0 1px !important;
+}
+
+.list-group-flush > .list-group-item:last-child {
+  border-bottom-width: 0 !important;
+}
+
 /* Alertas harmonizados com a superfície do tema */
 .alert {
-  border-radius: 10px !important;
+  border-radius: var(--kod-radius-btn, 10px) !important;
   background-color: var(--kod-bg-card-inner) !important;
   color: var(--kod-text-main) !important;
   border: 1.5px solid var(--kod-border-subtle) !important;
 }
 
-.alert-info    { border-color: rgba(var(--kod-info-rgb), 0.55) !important; background-color: rgba(var(--kod-info-rgb), 0.1) !important; }
-.alert-warning { border-color: rgba(var(--kod-warning-rgb), 0.55) !important; background-color: rgba(var(--kod-warning-rgb), 0.1) !important; }
-.alert-danger  { border-color: rgba(var(--kod-danger-rgb), 0.55) !important; background-color: rgba(var(--kod-danger-rgb), 0.12) !important; }
-.alert-success { border-color: rgba(var(--kod-success-rgb), 0.55) !important; background-color: rgba(var(--kod-success-rgb), 0.12) !important; }
+.alert-info {
+  border-color: rgba(var(--kod-info-rgb), 0.55) !important;
+  background-color: rgba(var(--kod-info-rgb), 0.1) !important;
+}
+.alert-warning {
+  border-color: rgba(var(--kod-warning-rgb), 0.55) !important;
+  background-color: rgba(var(--kod-warning-rgb), 0.1) !important;
+}
+.alert-danger {
+  border-color: rgba(var(--kod-danger-rgb), 0.55) !important;
+  background-color: rgba(var(--kod-danger-rgb), 0.12) !important;
+}
+.alert-success {
+  border-color: rgba(var(--kod-success-rgb), 0.55) !important;
+  background-color: rgba(var(--kod-success-rgb), 0.12) !important;
+}
 .alert-dark,
-.alert-secondary { background-color: var(--kod-bg-input) !important; border-color: var(--kod-border-subtle) !important; }
+.alert-secondary {
+  background-color: var(--kod-bg-input) !important;
+  border-color: var(--kod-border-subtle) !important;
+}
 
 /* Mapeamento de cores por categoria de carta */
-.card.border-primary   { --card-color-rgb: var(--kod-primary-rgb); }
-.card.border-success   { --card-color-rgb: var(--kod-success-rgb); }
-.card.border-danger    { --card-color-rgb: var(--kod-danger-rgb); }
-.card.border-warning   { --card-color-rgb: var(--kod-warning-rgb); }
-.card.border-info      { --card-color-rgb: var(--kod-info-rgb); }
-.card.border-secondary { --card-color-rgb: var(--kod-secondary-rgb); }
-.card.border-light     { --card-color-rgb: var(--kod-accent-rgb); }
+.card.border-primary {
+  --card-color-rgb: var(--kod-primary-rgb);
+}
+.card.border-success {
+  --card-color-rgb: var(--kod-success-rgb);
+}
+.card.border-danger {
+  --card-color-rgb: var(--kod-danger-rgb);
+}
+.card.border-warning {
+  --card-color-rgb: var(--kod-warning-rgb);
+}
+.card.border-info {
+  --card-color-rgb: var(--kod-info-rgb);
+}
+.card.border-secondary {
+  --card-color-rgb: var(--kod-secondary-rgb);
+}
+.card.border-light {
+  --card-color-rgb: var(--kod-accent-rgb);
+}
 .card.border-purple,
-.card.border-violet    { --card-color-rgb: var(--kod-purple-rgb); }
+.card.border-violet {
+  --card-color-rgb: var(--kod-purple-rgb);
+}
 
 .card.border-primary,
 .card.border-success,
@@ -207,8 +298,9 @@ h1, h2, h3, h4, h5, h6 {
 .card.border-purple,
 .card.border-violet {
   border: 2px solid rgb(var(--card-color-rgb)) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4),
-              0 0 12px rgba(var(--card-color-rgb), 0.15);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.4),
+    0 0 calc(12px * var(--kod-glow-strength, 1)) rgba(var(--card-color-rgb), calc(0.15 * var(--kod-glow-strength, 1)));
 }
 
 /* Cartas selecionadas na montagem do personagem (CharacterBuilder / SelectionSection) */
@@ -220,7 +312,10 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Cards clicáveis (Seleção de Armas e Alvos no Combate / Eliminação) */
 .card.cursor-pointer {
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
 }
 .card.cursor-pointer:hover {
   background-color: var(--kod-bg-card-hover) !important;
@@ -237,8 +332,10 @@ h1, h2, h3, h4, h5, h6 {
   background: linear-gradient(160deg, var(--kod-bg-card-inner) 0%, var(--kod-bg-surface) 100%) !important;
   position: relative;
   z-index: 2;
-  padding: 0.8rem !important;
-  border-radius: 10px;
+  padding: var(--kod-card-padding, 0.8rem) !important;
+  border-radius: calc(var(--kod-radius-card, 12px) - 2px);
+  font-size: calc(0.92rem * var(--kod-font-scale, 1));
+  line-height: 1.5;
   transition: background 0.2s ease;
 }
 
@@ -268,8 +365,9 @@ h1, h2, h3, h4, h5, h6 {
 
 .card.h-100[class*="border-"]:not(.opacity-75):not(.opacity-50):not(.card-exposed):hover {
   border-color: rgb(var(--card-color-rgb, 255, 255, 255)) !important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55),
-              0 0 14px rgba(var(--card-color-rgb, 255, 255, 255), 0.28);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.55),
+    0 0 14px rgba(var(--card-color-rgb, 255, 255, 255), 0.28);
 }
 
 .card.h-100:not(.opacity-75):not(.opacity-50):hover .card-body {
@@ -279,13 +377,15 @@ h1, h2, h3, h4, h5, h6 {
 /* 2. Carta Exposta na Mesa (Olho 👁️ Ativado) */
 .card.h-100.card-exposed:not(.opacity-75):not(.opacity-50) {
   border: 2.5px solid rgb(var(--card-color-rgb, 16, 185, 129)) !important;
-  box-shadow: 0 6px 20px rgba(var(--card-color-rgb, 16, 185, 129), 0.4),
-              0 0 20px rgba(var(--card-color-rgb, 16, 185, 129), 0.22) !important;
+  box-shadow:
+    0 6px 20px rgba(var(--card-color-rgb, 16, 185, 129), calc(0.38 * var(--kod-glow-strength, 1))),
+    0 0 calc(20px * var(--kod-glow-strength, 1)) rgba(var(--card-color-rgb, 16, 185, 129), calc(0.22 * var(--kod-glow-strength, 1))) !important;
 }
 
 .card.h-100.card-exposed:not(.opacity-75):not(.opacity-50):hover {
-  box-shadow: 0 8px 24px rgba(var(--card-color-rgb, 16, 185, 129), 0.55),
-              0 0 26px rgba(var(--card-color-rgb, 16, 185, 129), 0.32) !important;
+  box-shadow:
+    0 8px 24px rgba(var(--card-color-rgb, 16, 185, 129), 0.55),
+    0 0 26px rgba(var(--card-color-rgb, 16, 185, 129), 0.32) !important;
 }
 
 /* 3. Carta Usada / Limite Atingido */
@@ -315,7 +415,7 @@ h1, h2, h3, h4, h5, h6 {
    ========================================================================== */
 
 .btn {
-  border-radius: 8px !important;
+  border-radius: var(--kod-radius-btn, 8px) !important;
   font-weight: 600;
   letter-spacing: 0.2px;
   display: inline-flex;
@@ -323,7 +423,12 @@ h1, h2, h3, h4, h5, h6 {
   justify-content: center;
   gap: 0.35rem;
   line-height: 1.25;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    filter 0.16s ease;
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
@@ -429,7 +534,9 @@ h1, h2, h3, h4, h5, h6 {
   border-right-color: var(--kod-accent-color);
   border-bottom-color: var(--kod-accent-color);
   color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 0 10px rgba(var(--kod-accent-rgb), 0.2);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.4),
+    0 0 10px rgba(var(--kod-accent-rgb), 0.2);
 }
 
 .btn-outline-secondary {
@@ -548,7 +655,7 @@ button[title*="Ocultar"],
 /* Inputs e Selects conectados ao tema */
 .form-control,
 .form-select {
-  border-radius: 8px !important;
+  border-radius: var(--kod-radius-btn, 8px) !important;
   border: 1px solid var(--kod-border-strong) !important;
   background-color: var(--kod-bg-input) !important;
   color: var(--kod-text-main) !important;
@@ -567,7 +674,7 @@ button[title*="Ocultar"],
 }
 
 .badge {
-  border-radius: 6px !important;
+  border-radius: var(--kod-radius-badge, 6px) !important;
   padding: 0.35em 0.65em !important;
   font-weight: 600;
   display: inline-flex;
@@ -608,26 +715,45 @@ button[title*="Ocultar"],
 }
 
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes fadeInUp {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes pulseCombatAlertMobile {
-  0%, 100% {
-    box-shadow: inset 0 3px 0 #fbbf24, 0 -4px 16px rgba(245, 158, 11, 0.5);
+  0%,
+  100% {
+    box-shadow:
+      inset 0 3px 0 #fbbf24,
+      0 -4px 16px rgba(245, 158, 11, 0.5);
   }
   50% {
-    box-shadow: inset 0 3px 0 #fde047, 0 -6px 26px rgba(245, 158, 11, 0.9);
+    box-shadow:
+      inset 0 3px 0 #fde047,
+      0 -6px 26px rgba(245, 158, 11, 0.9);
   }
 }
 
@@ -639,6 +765,7 @@ button[title*="Ocultar"],
   --sidebar-width: min(360px, calc(100vw - 42px));
   --sidebar-speed: 0.28s;
   --sidebar-curve: cubic-bezier(0.4, 0, 0.2, 1);
+  --kod-sidebar-width: 400px;
 
   --z-sidebar-backdrop: 1040;
   --z-sidebar-panel: 1045;
@@ -651,28 +778,37 @@ button[title*="Ocultar"],
 .game-sidebar {
   position: fixed !important;
   top: 0 !important;
-  right: calc(-1 * var(--sidebar-width)) !important;
-  width: var(--sidebar-width) !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  left: auto !important;
+  width: min(var(--kod-sidebar-width), 100vw) !important;
+  max-width: 100vw !important;
   height: 100dvh !important;
-  z-index: var(--z-sidebar-panel) !important;
-  background-color: var(--kod-bg-surface) !important;
-  border-left: 2px solid var(--kod-border-subtle) !important;
-  transition: right var(--sidebar-speed) var(--sidebar-curve),
-              box-shadow var(--sidebar-speed) ease !important;
+  margin: 0 !important;
+  z-index: 1040 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  transform: translateX(100%) !important;
+  transition: transform 0.25s ease !important;
+  box-sizing: border-box !important;
+}
+
+.game-sidebar.is-open {
+  transform: translateX(0) !important;
+}
+.game-sidebar-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)) !important;
 }
 
 .game-sidebar.border-danger {
   border-left: 3px solid rgb(var(--kod-danger-rgb)) !important;
 }
-
-.game-sidebar.is-open {
-  right: 0 !important;
-  box-shadow: -8px 0 28px rgba(0, 0, 0, 0.75);
-}
-
 .sidebar-toggle-btn {
   position: fixed !important;
   right: 0 !important;
@@ -685,9 +821,10 @@ button[title*="Ocultar"],
   align-items: center !important;
   justify-content: center !important;
   transform: translateY(-50%) !important;
-  transition: right var(--sidebar-speed) var(--sidebar-curve),
-              filter 0.15s ease,
-              opacity 0.2s ease !important;
+  transition:
+    right var(--sidebar-speed) var(--sidebar-curve),
+    filter 0.15s ease,
+    opacity 0.2s ease !important;
   touch-action: manipulation;
 }
 
@@ -695,6 +832,12 @@ button[title*="Ocultar"],
 .sidebar-toggle-btn:active {
   transform: translateY(-50%) !important;
   filter: brightness(1.15);
+}
+.sidebar-toggle-btn.is-open {
+  right: min(var(--kod-sidebar-width), 100vw) !important;
+  transform: translateY(-50%) !important;
+  border-radius: 10px 0 0 10px !important;
+  z-index: 1045 !important;
 }
 
 .sidebar-toggle-icon {
@@ -717,26 +860,33 @@ button[title*="Ocultar"],
   border-radius: 999px !important;
 }
 
-.sidebar-toggle-table   { top: calc(50% - 90px) !important; }
-.sidebar-toggle-combat  { top: 50% !important; }
-.sidebar-toggle-players { top: calc(50% + 90px) !important; }
+.sidebar-toggle-table {
+  top: calc(50% - 126px) !important;
+}
+.sidebar-toggle-combat {
+  top: calc(50% - 42px) !important;
+}
+.sidebar-toggle-players {
+  top: calc(50% + 42px) !important;
+}
+.sidebar-toggle-activity {
+  top: calc(50% + 126px) !important;
+}
 
 .sidebar-toggle-combat.has-active-combat {
-  box-shadow: 0 0 25px rgba(255, 193, 7, 0.9), 0 0 50px rgba(255, 193, 7, 0.6) !important;
+  box-shadow:
+    0 0 25px rgba(255, 193, 7, 0.9),
+    0 0 50px rgba(255, 193, 7, 0.6) !important;
   animation: pulseCombatAlert 1s ease-in-out infinite;
   border: 3px solid #ffc107 !important;
 }
 
-.sidebar-toggle-btn.is-open,
-.sidebar-toggle-btn[data-sidebar-open="true"] {
-  right: var(--sidebar-width) !important;
+@media (min-width: 769px) {
+  body:has(.game-sidebar.is-open) .sidebar-toggle-btn:not(.is-open) {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
 }
-
-body:has(.game-sidebar.is-open) .sidebar-toggle-btn:not(.is-open) {
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
 .sidebar-backdrop {
   position: fixed !important;
   inset: 0;
@@ -764,19 +914,30 @@ body:has(.game-sidebar.is-open) .sidebar-toggle-btn:not(.is-open) {
     top: auto !important;
     bottom: 0 !important;
     right: auto !important;
-    width: 33.3333vw !important;
+    width: 25vw !important;
     height: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
     padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px)) 4px !important;
     border-radius: 0 !important;
     transform: none !important;
     flex-direction: column !important;
     gap: 2px !important;
-    z-index: 1035 !important;
+    z-index: 1046 !important;
     background: var(--kod-bg-surface) !important;
     color: var(--kod-text-main) !important;
     border: none !important;
     border-top: 2px solid var(--kod-border-subtle) !important;
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.55) !important;
+  }
+
+  .sidebar-toggle-btn.is-open {
+    right: auto !important;
+    transform: none !important;
+    border-radius: 0 !important;
+    z-index: 1047 !important;
+    background: var(--kod-bg-card-hover) !important;
+    box-shadow:
+      inset 0 3px 0 var(--kod-accent-color),
+      0 -4px 16px rgba(0, 0, 0, 0.55) !important;
   }
 
   .sidebar-toggle-btn:hover,
@@ -785,29 +946,29 @@ body:has(.game-sidebar.is-open) .sidebar-toggle-btn:not(.is-open) {
     filter: brightness(1.12);
   }
 
-  /* Posiciona os 3 botões lado a lado ocupando 100% do rodapé */
   .sidebar-toggle-table {
     left: 0 !important;
     border-top-color: rgb(var(--kod-success-rgb)) !important;
   }
 
   .sidebar-toggle-combat {
-    left: 33.3333vw !important;
+    left: 25vw !important;
     border-left: 1px solid var(--kod-border-subtle) !important;
     border-right: 1px solid var(--kod-border-subtle) !important;
     border-top-color: rgb(var(--kod-danger-rgb)) !important;
   }
 
   .sidebar-toggle-players {
-    left: 66.6666vw !important;
-    width: 33.3334vw !important;
+    left: 50vw !important;
+    width: 25vw !important;
+    border-right: 1px solid var(--kod-border-subtle) !important;
     border-top-color: var(--kod-accent-color) !important;
   }
 
-  /* Mantém a barra parada embaixo do backdrop quando uma gaveta abre */
-  .sidebar-toggle-btn.is-open,
-  .sidebar-toggle-btn[data-sidebar-open="true"] {
-    right: auto !important;
+  .sidebar-toggle-activity {
+    left: 75vw !important;
+    width: 25vw !important;
+    border-top-color: rgb(var(--kod-info-rgb)) !important;
   }
 
   .sidebar-toggle-icon {
@@ -833,4 +994,22 @@ body:has(.game-sidebar.is-open) .sidebar-toggle-btn:not(.is-open) {
     border-top: 3px solid #fbbf24 !important;
     animation: pulseCombatAlertMobile 1s ease-in-out infinite !important;
   }
+
+  .game-sidebar {
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+    width: 100vw !important;
+    height: auto !important;
+    border-left: none !important;
+  }
+}
+
+/* Evita pull-to-refresh acidental ao rolar gavetas e modais no mobile */
+.players-sidebar-drawer,
+.exposed-cards-drawer,
+.combat-panel-drawer,
+.modal-body {
+  overscroll-behavior: contain;
 }

@@ -4,10 +4,8 @@
  */
 
 const SELECTION_LIST_KEYS = [
-  'attacks', 'weapons', 'passives', 'devices', 'powers', 'specials', 'passiveSpecials',
-  'attack', 'weapon', 'passive', 'device', 'power', 'special', 'passiveSpecial'
+  'attacks', 'weapons', 'passives', 'devices', 'powers', 'specials', 'passiveSpecials'
 ];
-
 function extractId(item) {
   if (!item) return null;
   if (typeof item === 'string') return item;

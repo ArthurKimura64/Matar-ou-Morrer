@@ -1,11 +1,10 @@
 /* ==========================================================================
-   SISTEMA GLOBAL DE TEMAS VISUAIS (App.css)
+   SISTEMA GLOBAL DE TEMAS E CAMADAS DE CUSTOMIZAÇÃO (src/styles/themes.css)
    Padrão: Grafite Clássico ('classic')
    ========================================================================== */
 
 :root,
 [data-kod-theme="classic"] {
-  /* 1. GRAFITE CLÁSSICO (Padrão Original — Fosco Industrial e Neutro) */
   --kod-bg-base: #0c0d0e;
   --kod-bg-surface: #16181b;
   --kod-bg-card: #1f2226;
@@ -22,13 +21,14 @@
   --kod-card-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
   --kod-accent-color: #66ccff;
   --kod-accent-rgb: 102, 204, 255;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #4b5563;
-  --kod-bg-pattern: linear-gradient(135deg, #0a0a0a 0%, #1a1c1f 100%);
-  --kod-bg-size: 100% 100%;
+  --kod-bg-ambient: linear-gradient(135deg, #0a0a0a 0%, #1a1c1f 100%);
+  --kod-bg-texture: none;
+  --kod-bg-texture-size: auto;
 }
 
 [data-kod-theme="onyx"] {
-  /* 2. ÔNIX & BRASA (Forja Vulcânica com Vinheta Carmesim e Bordas Quentes) */
   --kod-bg-base: #090809;
   --kod-bg-surface: #131012;
   --kod-bg-card: #1a1517;
@@ -45,16 +45,17 @@
   --kod-card-shadow: 0 8px 22px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(251, 146, 60, 0.12);
   --kod-accent-color: #f97316;
   --kod-accent-rgb: 249, 115, 22;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #b91c1c;
-  --kod-bg-pattern:
+  --kod-bg-ambient:
     radial-gradient(circle at 50% -10%, rgba(220, 38, 38, 0.28) 0%, rgba(124, 45, 18, 0.12) 45%, transparent 75%),
     radial-gradient(circle at 15% 95%, rgba(234, 88, 12, 0.12) 0%, transparent 50%),
     linear-gradient(180deg, #110d0e 0%, #080708 100%);
-  --kod-bg-size: 100% 100%;
+  --kod-bg-texture: none;
+  --kod-bg-texture-size: auto;
 }
 
 [data-kod-theme="cyberpunk"] {
-  /* 3. NEON CYBER (Grade Synthwave Ciano/Magenta e Painéis de Alto Contraste) */
   --kod-bg-base: #050510;
   --kod-bg-surface: #0b0b21;
   --kod-bg-card: #10112e;
@@ -71,17 +72,18 @@
   --kod-card-shadow: 0 0 18px rgba(6, 182, 212, 0.16), inset 0 0 12px rgba(217, 70, 239, 0.08);
   --kod-accent-color: #22d3ee;
   --kod-accent-rgb: 34, 211, 238;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #d946ef;
-  --kod-bg-pattern:
-    linear-gradient(rgba(34, 211, 238, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(217, 70, 239, 0.045) 1px, transparent 1px),
+  --kod-bg-ambient:
     radial-gradient(ellipse at 50% 0%, rgba(217, 70, 239, 0.24) 0%, rgba(6, 182, 212, 0.1) 50%, transparent 80%),
     linear-gradient(180deg, #09091d 0%, #05050f 100%);
-  --kod-bg-size: 36px 36px, 36px 36px, 100% 100%, 100% 100%;
+  --kod-bg-texture:
+    linear-gradient(rgba(var(--kod-accent-rgb), 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(217, 70, 239, 0.055) 1px, transparent 1px);
+  --kod-bg-texture-size: 36px 36px;
 }
 
 [data-kod-theme="obsidian"] {
-  /* 4. OBSIDIANA & AMETISTA (Santuário Arcano com Brilho Violeta Profundo) */
   --kod-bg-base: #08060c;
   --kod-bg-surface: #120d1c;
   --kod-bg-card: #1a1329;
@@ -98,16 +100,17 @@
   --kod-card-shadow: 0 8px 24px rgba(10, 5, 20, 0.7), 0 0 15px rgba(147, 51, 234, 0.12);
   --kod-accent-color: #c084fc;
   --kod-accent-rgb: 192, 132, 252;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #9333ea;
-  --kod-bg-pattern:
+  --kod-bg-ambient:
     radial-gradient(circle at 80% 10%, rgba(168, 85, 247, 0.22) 0%, transparent 55%),
     radial-gradient(circle at 20% 85%, rgba(99, 102, 241, 0.16) 0%, transparent 55%),
     linear-gradient(160deg, #100b1a 0%, #07050a 100%);
-  --kod-bg-size: 100% 100%;
+  --kod-bg-texture: none;
+  --kod-bg-texture-size: auto;
 }
 
 [data-kod-theme="amber"] {
-  /* 5. OURO IMPERIAL & BRONZE (Relíquia Antiga com Molduras Douradas) */
   --kod-bg-base: #0b0906;
   --kod-bg-surface: #16120c;
   --kod-bg-card: #201a11;
@@ -124,16 +127,22 @@
   --kod-card-shadow: 0 6px 20px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(251, 191, 36, 0.1);
   --kod-accent-color: #fbbf24;
   --kod-accent-rgb: 251, 191, 36;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #d97706;
-  --kod-bg-pattern:
+  --kod-bg-ambient:
     radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, 0.22) 0%, transparent 65%),
-    repeating-linear-gradient(45deg, rgba(251, 191, 36, 0.018) 0px, rgba(251, 191, 36, 0.018) 2px, transparent 2px, transparent 12px),
     linear-gradient(180deg, #15110b 0%, #0a0805 100%);
-  --kod-bg-size: 100% 100%;
+  --kod-bg-texture: repeating-linear-gradient(
+    45deg,
+    rgba(var(--kod-accent-rgb), 0.024) 0px,
+    rgba(var(--kod-accent-rgb), 0.024) 2px,
+    transparent 2px,
+    transparent 12px
+  );
+  --kod-bg-texture-size: auto;
 }
 
 [data-kod-theme="emerald"] {
-  /* 6. BIO-HAZARD ABISSAL (Laboratório Subterrâneo com Malha Tática Esmeralda) */
   --kod-bg-base: #050b08;
   --kod-bg-surface: #0b1611;
   --kod-bg-card: #102119;
@@ -150,16 +159,16 @@
   --kod-card-shadow: 0 6px 18px rgba(0, 0, 0, 0.65), 0 0 12px rgba(16, 185, 129, 0.1);
   --kod-accent-color: #34d399;
   --kod-accent-rgb: 52, 211, 153;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #059669;
-  --kod-bg-pattern:
-    radial-gradient(rgba(52, 211, 153, 0.08) 1px, transparent 1px),
+  --kod-bg-ambient:
     radial-gradient(ellipse at 50% 0%, rgba(16, 185, 129, 0.22) 0%, transparent 70%),
     linear-gradient(180deg, #0a1510 0%, #040907 100%);
-  --kod-bg-size: 24px 24px, 100% 100%, 100% 100%;
+  --kod-bg-texture: radial-gradient(rgba(var(--kod-accent-rgb), 0.1) 1px, transparent 1px);
+  --kod-bg-texture-size: 24px 24px;
 }
 
 [data-kod-theme="crimson"] {
-  /* 7. LUA DE SANGUE (Gótico Vampírico em Veludo Carmesim e Preto) */
   --kod-bg-base: #0b0406;
   --kod-bg-surface: #17080c;
   --kod-bg-card: #230c12;
@@ -176,15 +185,16 @@
   --kod-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.75), 0 0 14px rgba(225, 29, 72, 0.14);
   --kod-accent-color: #fb7185;
   --kod-accent-rgb: 251, 113, 133;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #e11d48;
-  --kod-bg-pattern:
+  --kod-bg-ambient:
     radial-gradient(circle at 50% 0%, rgba(225, 29, 72, 0.3) 0%, rgba(76, 5, 25, 0.15) 50%, transparent 80%),
     linear-gradient(180deg, #16070b 0%, #090305 100%);
-  --kod-bg-size: 100% 100%;
+  --kod-bg-texture: none;
+  --kod-bg-texture-size: auto;
 }
 
 [data-kod-theme="arctic"] {
-  /* 8. GELO ÁRTICO (Cristalino Glacial com Reflexos Ciano/Safira) */
   --kod-bg-base: #070c12;
   --kod-bg-surface: #0e1722;
   --kod-bg-card: #152232;
@@ -201,15 +211,16 @@
   --kod-card-shadow: 0 8px 24px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(186, 230, 253, 0.18);
   --kod-accent-color: #38bdf8;
   --kod-accent-rgb: 56, 189, 248;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #0284c7;
-  --kod-bg-pattern:
+  --kod-bg-ambient:
     radial-gradient(ellipse at 50% -10%, rgba(56, 189, 248, 0.26) 0%, rgba(30, 64, 175, 0.12) 50%, transparent 80%),
     linear-gradient(145deg, #0d1622 0%, #070b10 100%);
-  --kod-bg-size: 100% 100%;
+  --kod-bg-texture: none;
+  --kod-bg-texture-size: auto;
 }
 
 [data-kod-theme="midnight"] {
-  /* 9. BUNKER TÁTICO (Radar Militar com Grade de Coordenadas Azul-Aço) */
   --kod-bg-base: #080b11;
   --kod-bg-surface: #101622;
   --kod-bg-card: #161f30;
@@ -226,17 +237,18 @@
   --kod-card-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
   --kod-accent-color: #60a5fa;
   --kod-accent-rgb: 96, 165, 250;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #2563eb;
-  --kod-bg-pattern:
-    linear-gradient(rgba(59, 130, 246, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(59, 130, 246, 0.035) 1px, transparent 1px),
+  --kod-bg-ambient:
     radial-gradient(ellipse at 50% 0%, rgba(37, 99, 235, 0.2) 0%, transparent 70%),
     linear-gradient(180deg, #0e1420 0%, #070a10 100%);
-  --kod-bg-size: 48px 48px, 48px 48px, 100% 100%, 100% 100%;
+  --kod-bg-texture:
+    linear-gradient(rgba(var(--kod-accent-rgb), 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--kod-accent-rgb), 0.04) 1px, transparent 1px);
+  --kod-bg-texture-size: 48px 48px;
 }
 
 [data-kod-theme="void"] {
-  /* 10. VAZIO ABSOLUTO (Contraste Extremo OLED com Bordas de Prata Nítidas) */
   --kod-bg-base: #000000;
   --kod-bg-surface: #070708;
   --kod-bg-card: #0e0e11;
@@ -253,19 +265,21 @@
   --kod-card-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.9);
   --kod-accent-color: #ffffff;
   --kod-accent-rgb: 255, 255, 255;
+  --kod-accent-contrast: #111111;
   --kod-scrollbar-thumb: #52525b;
-  --kod-bg-pattern: #000000;
-  --kod-bg-size: 100% 100%;
+  --kod-bg-ambient: #000000;
+  --kod-bg-texture: none;
+  --kod-bg-texture-size: auto;
 }
 
-/* Mapeamento para variáveis globais e cores semânticas das cartas */
+/* ===== Tokens Padrão das Camadas Customizáveis ===== */
 :root {
   --bs-gray-800: var(--kod-bg-card);
   --bs-gray-900: var(--kod-bg-input);
   --bs-body-bg: var(--kod-bg-base);
   --bs-body-color: var(--kod-text-main);
 
-  /* Cores fixas das mecânicas do jogo (Ataque, Passiva, Poder, Dispositivo, Especial) */
+  /* Cores das categorias de cartas */
   --kod-primary-rgb: 59, 130, 246;
   --kod-success-rgb: 16, 185, 129;
   --kod-danger-rgb: 239, 68, 68;
@@ -273,22 +287,195 @@
   --kod-info-rgb: 6, 182, 212;
   --kod-purple-rgb: 139, 92, 246;
   --kod-secondary-rgb: 156, 163, 175;
+
+  /* Geometria, brilho, densidade e tipografia */
+  --kod-radius-card: 12px;
+  --kod-radius-btn: 8px;
+  --kod-radius-badge: 6px;
+  --kod-glow-strength: 1;
+  --kod-card-padding: 0.8rem;
+  --kod-font-scale: 1;
+  --kod-font-body: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
 }
 
+/* ===== 1. Texturas de Fundo Independentes ===== */
+[data-kod-pattern="none"] {
+  --kod-bg-texture: none;
+  --kod-bg-texture-size: auto;
+}
+
+[data-kod-pattern="grid"] {
+  --kod-bg-texture:
+    linear-gradient(rgba(var(--kod-accent-rgb), 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--kod-accent-rgb), 0.06) 1px, transparent 1px);
+  --kod-bg-texture-size: 44px 44px;
+}
+
+[data-kod-pattern="dots"] {
+  --kod-bg-texture: radial-gradient(rgba(var(--kod-accent-rgb), 0.14) 1.2px, transparent 1.2px);
+  --kod-bg-texture-size: 22px 22px;
+}
+
+[data-kod-pattern="stripes"] {
+  --kod-bg-texture: repeating-linear-gradient(
+    45deg,
+    rgba(var(--kod-accent-rgb), 0.035) 0px,
+    rgba(var(--kod-accent-rgb), 0.035) 2px,
+    transparent 2px,
+    transparent 12px
+  );
+  --kod-bg-texture-size: auto;
+}
+
+[data-kod-pattern="cyber"] {
+  --kod-bg-texture:
+    linear-gradient(rgba(var(--kod-accent-rgb), 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(217, 70, 239, 0.08) 1px, transparent 1px);
+  --kod-bg-texture-size: 32px 32px;
+}
+
+/* ===== 2. Superfícies (Vidro Fosco e OLED) ===== */
+[data-kod-surface="glass"] .card,
+[data-kod-surface="glass"] .modal-content,
+[data-kod-surface="glass"] .game-sidebar {
+  background-color: color-mix(in srgb, var(--kod-bg-card) 74%, transparent) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+[data-kod-surface="glass"] .card.h-100 .card-body {
+  background: color-mix(in srgb, var(--kod-bg-card-inner) 72%, transparent) !important;
+}
+
+[data-kod-surface="oled"] {
+  --kod-bg-base: #000000;
+  --kod-bg-surface: #050507;
+  --kod-bg-card: #0b0b0e;
+  --kod-bg-card-inner: #121216;
+  --kod-bg-card-hover: #1a1a20;
+  --kod-bg-input: #020203;
+  --kod-bg-ambient: #000000;
+  --kod-card-shadow: none;
+}
+
+/* ===== 3. Geometria de Cantos ===== */
+[data-kod-radius="sharp"] {
+  --kod-radius-card: 4px;
+  --kod-radius-btn: 4px;
+  --kod-radius-badge: 3px;
+}
+
+[data-kod-radius="round"] {
+  --kod-radius-card: 18px;
+  --kod-radius-btn: 12px;
+  --kod-radius-badge: 10px;
+}
+
+/* ===== 4. Intensidade de Brilho (Glow) ===== */
+[data-kod-glow="off"] {
+  --kod-glow-strength: 0;
+  --kod-card-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+[data-kod-glow="high"] {
+  --kod-glow-strength: 1.75;
+}
+
+/* ===== 5. Densidade da Ficha ===== */
+[data-kod-density="compact"] {
+  --kod-card-padding: 0.55rem;
+}
+
+[data-kod-density="spacious"] {
+  --kod-card-padding: 1.1rem;
+}
+
+/* ===== 6. Tipografia ===== */
+[data-kod-font="tactical"] {
+  --kod-font-body: 'Bahnschrift', 'DIN Alternate', 'Trebuchet MS', 'Segoe UI', sans-serif;
+}
+
+[data-kod-font="classic"] {
+  --kod-font-body: Georgia, 'Palatino Linotype', 'Book Antiqua', Cambria, serif;
+}
+
+[data-kod-font="mono"] {
+  --kod-font-body: 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+/* ===== 7. Paletas de Cartas (Suave e Daltonismo Seguro) ===== */
+[data-kod-cards="soft"] {
+  --kod-primary-rgb: 96, 138, 196;
+  --kod-success-rgb: 74, 158, 130;
+  --kod-danger-rgb: 196, 98, 98;
+  --kod-warning-rgb: 198, 158, 76;
+  --kod-info-rgb: 74, 160, 178;
+  --kod-purple-rgb: 148, 122, 196;
+}
+
+[data-kod-cards="colorblind"] {
+  /* Paleta Okabe-Ito adaptada para fundo escuro */
+  --kod-primary-rgb: 0, 114, 178;
+  --kod-success-rgb: 0, 158, 115;
+  --kod-danger-rgb: 213, 94, 0;
+  --kod-warning-rgb: 240, 228, 66;
+  --kod-info-rgb: 86, 180, 233;
+  --kod-purple-rgb: 204, 121, 167;
+}
+
+[data-kod-cards="colorblind"] .text-danger  { color: #ff8c38 !important; }
+[data-kod-cards="colorblind"] .text-success { color: #2dd4a8 !important; }
+[data-kod-cards="colorblind"] .text-primary { color: #56b4e9 !important; }
+[data-kod-cards="colorblind"] .text-warning { color: #f0e442 !important; }
+
+/* ===== 8. Redução de Animações ===== */
+[data-kod-motion="reduced"] *,
+[data-kod-motion="reduced"] *::before,
+[data-kod-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ===== Base e Fundo em 2 Camadas (Ambiente + Textura) ===== */
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   color-scheme: dark;
+  background-color: var(--kod-bg-base);
 }
 
 body {
   overflow-x: hidden;
-  background-color: var(--kod-bg-base) !important;
-  background-image: var(--kod-bg-pattern) !important;
-  background-size: var(--kod-bg-size, 100% 100%) !important;
-  background-attachment: fixed !important;
+  background-color: transparent !important;
   color: var(--kod-text-main) !important;
   min-height: 100vh;
+  position: relative;
+}
+
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  transform: translateZ(0);
+}
+
+body::before {
+  z-index: -2;
+  background-color: var(--kod-bg-base);
+  background-image: var(--kod-bg-ambient);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+body::after {
+  z-index: -1;
+  background-image: var(--kod-bg-texture, none);
+  background-size: var(--kod-bg-texture-size, auto);
+  background-repeat: repeat;
 }
 
 img {

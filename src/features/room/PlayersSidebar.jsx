@@ -1,20 +1,28 @@
-import React, { useRef, useState, useEffect, useMemo } from 'react';
-import PlayerDetailedStatus from './PlayerDetailedStatus';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ConnectionStatusIndicator from '../../components/ConnectionStatusIndicator';
 import { supabase } from '../../config/supabaseClient';
+import { useRoomContext } from '../../context/RoomContext';
+import PlayerDetailedStatus from './PlayerDetailedStatus';
 
 const PlayersSidebar = ({
-  players = [],
-  currentPlayer,
-  localization = {},
-  gameData,
-  room = null,
+  players: playersProp,
+  currentPlayer: currentPlayerProp,
+  localization: localizationProp,
+  gameData: gameDataProp,
+  room: roomProp,
   onKickPlayer = null,
   onEliminatePlayer = null,
   isOpen: isOpenProp,
   onToggle,
-  matchStatus = null
+  matchStatus: matchStatusProp
 }) => {
+  const ctx = useRoomContext();
+  const players = playersProp ?? ctx?.players ?? [];
+  const currentPlayer = currentPlayerProp ?? ctx?.currentPlayerData;
+  const localization = localizationProp ?? ctx?.localization ?? {};
+  const gameData = gameDataProp ?? ctx?.gameData;
+  const room = roomProp ?? ctx?.roomData ?? null;
+  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (ctx?.matchStatus ?? null);
   const [isOpenLocal, setIsOpenLocal] = useState(false);
   const [playersStatsMap, setPlayersStatsMap] = useState({});
   const lastFetchedRef = useRef({ key: '', ts: 0 });
@@ -28,7 +36,11 @@ const PlayersSidebar = ({
     }
   };
 
-  const userIdsKey = players.map((p) => p.user_id).filter(Boolean).sort().join(',');
+  const userIdsKey = players
+    .map((p) => p.user_id)
+    .filter(Boolean)
+    .sort()
+    .join(',');
 
   useEffect(() => {
     if (!isOpen) return;
@@ -37,10 +49,7 @@ const PlayersSidebar = ({
     if (userIds.length === 0) return;
 
     const now = Date.now();
-    if (
-      lastFetchedRef.current.key === userIdsKey &&
-      now - lastFetchedRef.current.ts < 60000
-    ) {
+    if (lastFetchedRef.current.key === userIdsKey && now - lastFetchedRef.current.ts < 60000) {
       return;
     }
 
@@ -69,14 +78,9 @@ const PlayersSidebar = ({
     };
   }, [userIdsKey, isOpen]);
 
-  const isCurrentPlayerMaster = Boolean(
-    room && currentPlayer && room.master_player_id === currentPlayer.id
-  );
+  const isCurrentPlayerMaster = Boolean(room && currentPlayer && room.master_player_id === currentPlayer.id);
 
-  const connectedPlayers = useMemo(
-    () => players.filter((p) => p.is_connected !== false),
-    [players]
-  );
+  const connectedPlayers = useMemo(() => players.filter((p) => p.is_connected !== false), [players]);
 
   // Durante partida ativa, mantém visíveis participantes que caíram/saíram para o anfitrião poder eliminá-los
   const visiblePlayers = useMemo(
@@ -116,13 +120,13 @@ const PlayersSidebar = ({
             : `${localization['UI.Room.ExpandPlayersList'] || 'Abrir lista de jogadores'} (${playerCountLabel})`
         }
       >
-        <span className="sidebar-toggle-icon" aria-hidden="true">{isOpen ? '▶' : '👥'}</span>
+        <span className="sidebar-toggle-icon" aria-hidden="true">
+          {isOpen ? '▶' : '👥'}
+        </span>
         <span className="sidebar-toggle-label">Jogadores</span>
 
         {!isOpen && connectedPlayers.length > 0 && (
-          <span className="badge bg-info text-dark sidebar-toggle-badge">
-            {connectedPlayers.length}
-          </span>
+          <span className="badge bg-info text-dark sidebar-toggle-badge">{connectedPlayers.length}</span>
         )}
       </button>
 
@@ -132,13 +136,13 @@ const PlayersSidebar = ({
         className={`bg-dark border-start border-light game-sidebar ${isOpen ? 'is-open' : ''}`}
         aria-label={localization['UI.Room.ConnectedPlayers'] || 'Jogadores Conectados'}
       >
-        <header className="card-header border-bottom border-light p-3">
+        <header className="bg-primary text-white p-3 border-bottom border-light flex-shrink-0">
           <div className="d-flex justify-content-between align-items-center">
             <div>
-              <h6 className="text-white mb-0 fw-bold">
+              <h2 className="h6 text-white mb-0 fw-bold">
                 👥 {localization['UI.Room.ConnectedPlayers'] || 'Jogadores Conectados'}
-              </h6>
-              <small className="text-muted">{playerCountLabel}</small>
+              </h2>
+              <small className="text-light opacity-75">{playerCountLabel}</small>
             </div>
             <div className="d-flex align-items-center gap-2">
               <ConnectionStatusIndicator localization={localization} />
@@ -155,18 +159,13 @@ const PlayersSidebar = ({
           </div>
         </header>
 
-        <div
-          className="p-3 players-sidebar-scroll"
-          style={{
-            height: 'calc(100dvh - 76px)',
-            overflowY: 'auto',
-            overflowX: 'hidden'
-          }}
-        >
+        {isOpen && (<div className="p-3 game-sidebar-body">
           <div className="d-flex flex-column gap-3">
             {visiblePlayers.length === 0 ? (
               <div className="text-center py-4 text-muted">
-                <div className="mb-2" style={{ fontSize: '2.5rem', opacity: 0.5 }}>👥</div>
+                <div className="mb-2" style={{ fontSize: '2.5rem', opacity: 0.5 }}>
+                  👥
+                </div>
                 <p className="mb-0">
                   {localization['UI.Room.NoPlayersConnected'] || 'Nenhum jogador conectado'}
                 </p>
@@ -192,7 +191,7 @@ const PlayersSidebar = ({
               ))
             )}
           </div>
-        </div>
+        </div>)}
       </aside>
     </>
   );

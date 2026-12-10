@@ -1,28 +1,36 @@
-import DOMPurify from 'dompurify';
+import DOMPurify from "dompurify"
 
-/**
- * Sanitiza HTML para uso seguro com dangerouslySetInnerHTML.
- * Permite apenas tags de formatação seguras (negrito, itálico, parágrafos, etc.)
- * e remove scripts, event handlers e conteúdo perigoso.
- * 
- * @param {string} html - HTML a ser sanitizado
- * @returns {string} HTML seguro
- */
-export function sanitizeHtml(html) {
-  if (!html || typeof html !== 'string') return '';
-  return DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'p', 'br', 'ul', 'ol', 'li', 'span', 'div', 'small', 'hr'],
-    ALLOWED_ATTR: ['class', 'style'],
-  });
+const SANITIZE_CACHE_LIMIT = 400
+const sanitizeCache = new Map()
+
+const PURIFY_CONFIG = {
+  ALLOWED_TAGS: ["b", "i", "em", "strong", "p", "br", "ul", "ol", "li", "span", "div", "small", "hr"],
+  ALLOWED_ATTR: ["class", "style"]
 }
 
 /**
- * Cria props seguras para dangerouslySetInnerHTML.
- * Uso: <div {...safeInnerHtml(htmlString)} />
- * 
- * @param {string} html - HTML a ser sanitizado
- * @returns {{ dangerouslySetInnerHTML: { __html: string } }}
+ * Sanitiza HTML para uso seguro com dangerouslySetInnerHTML (com cache LRU).
  */
+export function sanitizeHtml(html) {
+  if (!html || typeof html !== "string") return ""
+
+  if (sanitizeCache.has(html)) {
+    const cached = sanitizeCache.get(html)
+    sanitizeCache.delete(html)
+    sanitizeCache.set(html, cached)
+    return cached
+  }
+
+  const clean = DOMPurify.sanitize(html, PURIFY_CONFIG)
+  sanitizeCache.set(html, clean)
+
+  if (sanitizeCache.size > SANITIZE_CACHE_LIMIT) {
+    sanitizeCache.delete(sanitizeCache.keys().next().value)
+  }
+
+  return clean
+}
+
 export function safeInnerHtml(html) {
-  return { dangerouslySetInnerHTML: { __html: sanitizeHtml(html) } };
+  return { dangerouslySetInnerHTML: { __html: sanitizeHtml(html) } }
 }

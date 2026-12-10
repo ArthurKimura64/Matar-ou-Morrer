@@ -16,6 +16,7 @@ const CombatModals = ({
   onSelectOpportunityWeapon,
   onConfirmOpportunityAttack,
   combat,
+  combatGroup = [],
   availableAttacks = [],
   customAttack,
   onChangeCustomAttack,
@@ -96,7 +97,7 @@ const CombatModals = ({
         <label className="text-white mb-2 small d-block">
           <strong>{localization?.['UI.Combat.ChooseTarget'] || '1️⃣ Escolha o Alvo:'}</strong>
         </label>
-        <div className="d-flex gap-2">
+        <div className="d-flex flex-wrap gap-2">
           <button
             type="button"
             className={`btn btn-sm flex-fill ${opportunityTarget === 'attacker' ? 'btn-primary' : 'btn-outline-primary'}`}
@@ -104,13 +105,32 @@ const CombatModals = ({
           >
             ⚔️ {combat?.attacker_name}
           </button>
-          <button
-            type="button"
-            className={`btn btn-sm flex-fill ${opportunityTarget === 'defender' ? 'btn-primary' : 'btn-outline-primary'}`}
-            onClick={() => onSelectOpportunityTarget('defender')}
-          >
-            🛡️ {combat?.defender_name}
-          </button>
+
+          {combatGroup.length > 1 ? (
+            combatGroup.map((gc) => {
+              const targetKey = `defender::${gc.id}`;
+              return (
+                <button
+                  key={gc.id}
+                  type="button"
+                  className={`btn btn-sm flex-fill ${
+                    opportunityTarget === targetKey ? 'btn-primary' : 'btn-outline-primary'
+                  }`}
+                  onClick={() => onSelectOpportunityTarget(targetKey)}
+                >
+                  🛡️ {gc.defender_name}
+                </button>
+              );
+            })
+          ) : (
+            <button
+              type="button"
+              className={`btn btn-sm flex-fill ${opportunityTarget === 'defender' ? 'btn-primary' : 'btn-outline-primary'}`}
+              onClick={() => onSelectOpportunityTarget('defender')}
+            >
+              🛡️ {combat?.defender_name}
+            </button>
+          )}
         </div>
       </section>
 

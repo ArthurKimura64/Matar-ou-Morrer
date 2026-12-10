@@ -90,7 +90,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  opacity: 0.45;
+  opacity: 0.8;
   transition: opacity 0.15s ease;
   z-index: 40;
 }
