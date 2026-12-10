@@ -43,9 +43,13 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
           return
         }
         const data = await authService.signUpWithEmail(email, password, nameCheck.sanitized)
-        if (data.user) {
+        if (data.session && data.user) {
           onAuthSuccess(data.user)
           onClose()
+        } else if (data.user) {
+          setSuccess("Conta criada! Confirme o link enviado ao seu email para fazer login.")
+          setLoading(false)
+          return
         }
       } else if (mode === "forgot") {
         await authService.resetPasswordForEmail(email)

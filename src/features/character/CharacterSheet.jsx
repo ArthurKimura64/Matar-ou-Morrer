@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from "react"
+import React, { useMemo, useState, useEffect, useCallback } from "react"
+import { useToast } from "../../hooks/useToast"
 import Counter from "../../components/Counter"
 import SquaresCounter from "../../components/SquaresCounter"
 import ConfirmModal from "../../components/ConfirmModal"
@@ -12,6 +13,8 @@ import { useCharacterSheet } from "../../hooks/useCharacterSheet"
 import { Utils } from "../../utils/cardFormatter"
 import { sanitizeHtml } from "../../utils/sanitize"
 import "./CharacterSheet.css"
+import { EMPTY_COMBAT_SNAPSHOT, rollDice } from "../../rules"
+
 
 const CharacterSheet = ({
   actor,
@@ -26,13 +29,19 @@ const CharacterSheet = ({
   matchStatus,
   isAlive,
   isInMatch = false,
+  isMyTurn = false,
+  combatSnapshot = EMPTY_COMBAT_SNAPSHOT,
   currentMode: currentModeProp,
   onChangeMode,
   onQuickAttack = null,
-  matchStartedAt = null
+  matchStartedAt = null,
+  onRollTerrain = null,
+  onAbilityUsed = null
 }) => {
+  const { showToast } = useToast()
   const [showResetConfirm, setShowResetConfirm] = useState(false)
   const [showSoftResetConfirm, setShowSoftResetConfirm] = useState(false)
+  const [activeFilter, setActiveFilter] = useState("all")
 
   const {
     isSoloMode,
@@ -57,7 +66,8 @@ const CharacterSheet = ({
     handleLockItems,
     handleToggleCardExposure,
     handleAssignCopy,
-    handleReset
+    handleReset,
+    handleSoftReset
   } = useCharacterSheet({
     actor,
     selections,
@@ -72,18 +82,35 @@ const CharacterSheet = ({
     onChangeMode,
     matchStatus,
     matchStartedAt,
-    isInMatch
+    isInMatch,
+    onAbilityUsed
   })
 
-  const canQuickAttack = !isSoloMode && matchStatus === "in_progress" && isInMatch && isAlive !== false && typeof onQuickAttack === "function"
+  const canQuickAttack =
+    !isSoloMode &&
+    matchStatus === "in_progress" &&
+    isInMatch &&
+    isAlive !== false &&
+    typeof onQuickAttack === "function"
+
+    const timingContext = useMemo(
+    () => ({
+      isSoloMode,
+      matchStatus,
+      isInMatch,
+      isMyTurn,
+      combatSnapshot
+    }),
+    [isSoloMode, matchStatus, isInMatch, isMyTurn, combatSnapshot]
+  )
 
   const itemSections = useMemo(
     () => [
       { key: "attacks", group: "combat", title: localization["Characteristic.Attack.Title"], color: "danger", type: "attack" },
       { key: "weapons", group: "combat", title: localization["Characteristic.Weapon.Title"], color: "danger", type: "weapon" },
-      { key: "passives", group: "passives", title: localization["Characteristic.Passive.Title"], color: "success", type: "passive" },
-      { key: "devices", group: "consumables", title: localization["Characteristic.Device.Title"], color: "info", type: "device", useButton: true },
-      { key: "powers", group: "consumables", title: localization["Characteristic.Power.Title"], color: "primary", type: "power", useButton: true },
+      { key: "passives", group: "abilities", title: localization["Characteristic.Passive.Title"], color: "success", type: "passive" },
+      { key: "devices", group: "abilities", title: localization["Characteristic.Device.Title"], color: "info", type: "device", useButton: true },
+      { key: "powers", group: "abilities", title: localization["Characteristic.Power.Title"], color: "primary", type: "power", useButton: true },
       {
         key: "specials",
         group: "specials",
@@ -103,7 +130,52 @@ const CharacterSheet = ({
     [localization]
   )
 
+  const filterOptions = useMemo(() => {
+    const getItems = (key) => vlast.getSectionItems(key, selections?.[key] || [])
+    const hasCategory = (keys) =>
+      keys.some((k) => getItems(k).length > 0 || (isCopycat && (copycatSlots[k] || 0) > 0))
+
+    const options = [{ id: "all", label: "📋 Tudo" }]
+    if (hasCategory(["attacks", "weapons"])) {
+      options.push({ id: "combat", label: "⚔️ Combate" })
+    }
+    if (hasCategory(["passives", "devices", "powers"]) || vlast.convertedCount > 0) {
+      options.push({ id: "abilities", label: "✨ Habilidades" })
+    }
+    if (hasCategory(["specials", "passiveSpecials"])) {
+      options.push({ id: "specials", label: "🌟 Especiais" })
+    }
+    return options
+  }, [vlast, selections, isCopycat, copycatSlots])
+
+  useEffect(() => {
+    if (!filterOptions.some((f) => f.id === activeFilter)) {
+      setActiveFilter("all")
+    }
+  }, [filterOptions, activeFilter])
+
+  const visibleSections = useMemo(
+    () =>
+      activeFilter === "all"
+        ? itemSections
+        : itemSections.filter((section) => section.group === activeFilter),
+    [itemSections, activeFilter]
+  )
+
   const actorDisplayName = localization[`Character.Name.${actor.ID}`] || actor.ID
+
+  const handleTerrainRoll = useCallback(
+    ({ terrainLabel, sides, count = 1 }) => {
+      if (typeof onRollTerrain === "function") {
+        onRollTerrain({ terrainLabel, sides, count })
+        return
+      }
+      const res = rollDice({ sides, count })
+      const rollsText = res.count > 1 ? ` [${res.rolls.join(", ")}]` : ""
+      showToast?.(`🎲 ${terrainLabel} (${res.notation}): ${res.total}${rollsText}`, "info")
+    },
+    [onRollTerrain, showToast]
+  )
 
   const renderItemSection = (section) => {
     const items = vlast.getSectionItems(section.key, selections[section.key] || [])
@@ -111,7 +183,8 @@ const CharacterSheet = ({
 
     const isPassiveSpecial = section.type === "passiveSpecial"
     const isSpecial = section.type === "special"
-    const unlockedCount = isPassiveSpecial || isSpecial ? items.filter((it) => unlockedItems.has(it.ID)).length : 0
+    const unlockedCount =
+      isPassiveSpecial || isSpecial ? items.filter((it) => unlockedItems.has(it.ID)).length : 0
 
     return (
       <section key={section.key} className="mb-4" aria-label={section.title}>
@@ -127,7 +200,8 @@ const CharacterSheet = ({
         <div className="row g-2 mb-2 justify-content-center">
           {items.map((item) => {
             const isBlocked =
-              Utils.transformationSystem.hasTransformation(actor) && !Utils.transformationSystem.canUseItem(item, currentMode === "mode2", actor)
+              Utils.transformationSystem.hasTransformation(actor) &&
+              !Utils.transformationSystem.canUseItem(item, currentMode === "mode2", actor)
 
             return (
               <SheetItemCard
@@ -148,6 +222,7 @@ const CharacterSheet = ({
                 onUseItem={handleUseItem}
                 onToggleConvertPower={vlast.toggleConvertPower}
                 onQuickAttack={canQuickAttack ? onQuickAttack : null}
+                timingContext={timingContext}
               />
             )
           })}
@@ -189,7 +264,8 @@ const CharacterSheet = ({
           <div className="text-center mb-3">
             {matchStatus === "in_progress" && isInMatch && isAlive ? (
               <span className="text-muted small">
-                {localization["UI.CharacterSheet.MatchInProgress"] || "⚔️ Partida em andamento — declare eliminação para trocar de personagem"}
+                {localization["UI.CharacterSheet.MatchInProgress"] ||
+                  "⚔️ Partida em andamento — declare eliminação para trocar de personagem"}
               </span>
             ) : (
               <div className="d-flex justify-content-center gap-2 flex-wrap">
@@ -199,7 +275,7 @@ const CharacterSheet = ({
                   onClick={() => setShowSoftResetConfirm(true)}
                   title="Zera vida, pulos, itens usados e cartas expostas mantendo o mesmo personagem"
                 >
-                  ✨ Limpar Ficha
+                  ✨ Resetar Status
                 </button>
                 <button type="button" className="btn btn-secondary btn-sm px-3" onClick={() => setShowResetConfirm(true)}>
                   🔄 {localization["UI.CharacterSheet.Reset"] || "Trocar Personagem"}
@@ -215,13 +291,15 @@ const CharacterSheet = ({
             <div className="d-flex justify-content-end mb-2">
               <button
                 type="button"
-                className={`btn btn-sm ${exposedCards.has(`Description.${actor.ID}`) ? "btn-success" : "btn-outline-secondary"}`}
+                className={`btn btn-sm ${
+                  exposedCards.has(`Description.${actor.ID}`) ? "btn-success" : "btn-outline-secondary"
+                }`}
                 style={{ width: "28px", height: "28px", padding: 0, fontSize: "14px" }}
                 onClick={() => handleToggleCardExposure(`Description.${actor.ID}`)}
                 title={
-                  exposedCards.has(`Description.${actor.ID}`) ?
-                    localization["UI.CharacterSheet.HideDescFromTable"] || "Ocultar descrição da mesa"
-                  : localization["UI.CharacterSheet.ExposeDescOnTable"] || "Expor descrição na mesa"
+                  exposedCards.has(`Description.${actor.ID}`)
+                    ? localization["UI.CharacterSheet.HideDescFromTable"] || "Ocultar descrição da mesa"
+                    : localization["UI.CharacterSheet.ExposeDescOnTable"] || "Expor descrição na mesa"
                 }
               >
                 👁️
@@ -236,7 +314,7 @@ const CharacterSheet = ({
           </section>
         )}
 
-        {/* Botões de Alternância de Modo (sempre visível para personagens com 2 modos) */}
+        {/* Botões de Alternância de Modo (personagens com 2 modos) */}
         {Utils.transformationSystem.hasTransformation(actor) && (
           <section className="text-center mb-3" aria-label="Modo de combate do personagem">
             <div className="btn-group" role="group">
@@ -260,86 +338,106 @@ const CharacterSheet = ({
           </section>
         )}
 
-        {/* Contadores Principais e Características */}
-        {
-          <>
-            <section className="mb-3 character-sheet-counters text-center" aria-label="Contadores principais">
-              <Counter
-                id="vida"
-                title={localization["Characteristic.Health"] || "Vida"}
-                value={counters.vida}
-                min={0}
-                max={null}
-                quickStep={5}
-                onChange={(value) => handleCounterChange("vida", value)}
-              />
-              <SquaresCounter
-                id="esquiva"
-                title={localization["Characteristic.DodgePoints"] || "Pulo/Empurro"}
-                value={counters.esquiva}
-                min={0}
-                max={counters.esquiva_max}
-                onChange={(value) => handleCounterChange("esquiva", value)}
-                localization={localization}
-              />
-              <SquaresCounter
-                id="oport"
-                title={localization["Characteristic.OportunityAttack"] || "Ataque de Oportunidade"}
-                value={counters.oport}
-                min={0}
-                max={counters.oport_max}
-                onChange={(value) => handleCounterChange("oport", value)}
-                localization={localization}
-              />
-              <SquaresCounter
-                id="item"
-                title={localization["Characteristic.ExplorationItens"] || "Itens de Exploração"}
-                value={counters.item}
-                min={0}
-                max={counters.item_max}
-                onChange={(value) => handleCounterChange("item", value)}
-                localization={localization}
-              />
-              <Counter
-                id="mortes"
-                title={localization["Characteristic.Kills"] || "Abates"}
-                value={killCount}
-                min={0}
-                max={null}
-                readOnly={!isSoloMode}
-                onChange={isSoloMode ? handleSoloKillsChange : undefined}
-              />
-            </section>
+        {/* Contadores Principais Originais e Características */}
+        <section className="mb-3 character-sheet-counters text-center" aria-label="Contadores principais">
+          <Counter
+            id="vida"
+            title={localization["Characteristic.Health"] || "Vida"}
+            value={counters.vida}
+            min={0}
+            max={null}
+            quickStep={5}
+            onChange={(value) => handleCounterChange("vida", value)}
+          />
+          <SquaresCounter
+            id="esquiva"
+            title={localization["Characteristic.DodgePoints"] || "Pulo/Empurro"}
+            value={counters.esquiva}
+            min={0}
+            max={counters.esquiva_max}
+            onChange={(value) => handleCounterChange("esquiva", value)}
+            localization={localization}
+          />
+          <SquaresCounter
+            id="oport"
+            title={localization["Characteristic.OportunityAttack"] || "Ataque de Oportunidade"}
+            value={counters.oport}
+            min={0}
+            max={counters.oport_max}
+            onChange={(value) => handleCounterChange("oport", value)}
+            localization={localization}
+          />
+          <SquaresCounter
+            id="item"
+            title={localization["Characteristic.ExplorationItens"] || "Itens de Exploração"}
+            value={counters.item}
+            min={0}
+            max={counters.item_max}
+            onChange={(value) => handleCounterChange("item", value)}
+            localization={localization}
+          />
+          <Counter
+            id="mortes"
+            title={localization["Characteristic.Kills"] || "Abates"}
+            value={killCount}
+            min={0}
+            max={null}
+            readOnly={!isSoloMode}
+            onChange={isSoloMode ? handleSoloKillsChange : undefined}
+          />
+        </section>
 
-            <div className="row justify-content-center">
-              <CharacteristicCard
-                actor={actor}
-                localization={localization}
-                deathCount={killCount}
-                exposedCards={exposedCards}
-                onToggleCardExposure={handleToggleCardExposure}
-              />
-            </div>
-          </>
-        }
+        <div className="row justify-content-center">
+          <CharacteristicCard
+            actor={actor}
+            localization={localization}
+            deathCount={killCount}
+            exposedCards={exposedCards}
+            onToggleCardExposure={handleToggleCardExposure}
+            onRollTerrain={handleTerrainRoll}
+          />
+        </div>
+
+        {/* Filtros de Cartas ("Tudo" primeiro e padrão) */}
+        {filterOptions.length > 2 && (
+          <nav className="sheet-filter-nav my-3" aria-label="Filtrar seções de cartas">
+            {filterOptions.map((opt) => {
+              const isActive = activeFilter === opt.id
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  className={`btn btn-sm ${isActive ? "btn-primary" : "btn-outline-secondary"}`}
+                  onClick={() => setActiveFilter(opt.id)}
+                  aria-pressed={isActive}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </nav>
+        )}
 
         {/* Barra de resumo da Naja/Nyanja Vlast */}
-        <VlastPowerConverterBar
-          isVlast={vlast.isVlast}
-          convertedCount={vlast.convertedCount}
-          onRevertAll={vlast.revertAllConvertedPowers}
-          localization={localization}
-        />
+        {(activeFilter === "all" || activeFilter === "abilities") && (
+          <VlastPowerConverterBar
+            isVlast={vlast.isVlast}
+            convertedCount={vlast.convertedCount}
+            onRevertAll={vlast.revertAllConvertedPowers}
+            localization={localization}
+          />
+        )}
 
         {/* Seções de Cartas */}
-        {itemSections.length > 0 && (
+        {visibleSections.length > 0 && (
           <div id="character-items">
-            {!isCopycat && itemSections.map(renderItemSection)}
+            {!isCopycat && visibleSections.map(renderItemSection)}
             {isCopycat &&
-              itemSections.map((section) =>
-                selections[section.key]?.length > 0 ?
+              visibleSections.map((section) =>
+                selections[section.key]?.length > 0 ? (
                   renderItemSection(section)
-                : <CopycatSection
+                ) : (
+                  <CopycatSection
                     key={`copycat-${section.key}`}
                     section={section}
                     totalSlots={copycatSlots[section.key] || 0}
@@ -358,32 +456,34 @@ const CharacterSheet = ({
                     unlockedItems={unlockedItems}
                     onUnlockItem={handleUnlockItem}
                     onLockItems={() => handleLockItems(section.key)}
+                    timingContext={timingContext}
                   />
+                )
               )}
           </div>
         )}
 
         {/* Contadores Especiais e Anotações */}
-        {
-          <>
-            <AdditionalCounters additionalCounters={additionalCounters} onCounterChange={handleAdditionalCounterChange} localization={localization} />
+        <AdditionalCounters
+          additionalCounters={additionalCounters}
+          onCounterChange={handleAdditionalCounterChange}
+          localization={localization}
+        />
 
-            <SpecialCharacteristics
-              actor={actor}
-              gameData={gameData}
-              localization={localization}
-              additionalCounters={additionalCounters}
-              onCounterChange={handleAdditionalCounterChange}
-            />
-          </>
-        }
+        <SpecialCharacteristics
+          actor={actor}
+          gameData={gameData}
+          localization={localization}
+          additionalCounters={additionalCounters}
+          onCounterChange={handleAdditionalCounterChange}
+        />
       </article>
 
       <ConfirmModal
         show={showResetConfirm}
-        title="🔄 Reiniciar Ficha"
-        message={`Tem certeza que deseja reiniciar a ficha de ${actorDisplayName} e voltar para a escolha de personagem?`}
-        confirmLabel="Sim, reiniciar"
+        title="🔄 Trocar Personagem"
+        message={`Tem certeza que deseja abandonar ${actorDisplayName} e voltar para a escolha de personagem?`}
+        confirmLabel="Sim, trocar"
         cancelLabel={localization["UI.Common.Cancel"] || "Cancelar"}
         confirmVariant="warning"
         onConfirm={() => {
@@ -394,9 +494,9 @@ const CharacterSheet = ({
       />
       <ConfirmModal
         show={showSoftResetConfirm}
-        title="✨ Limpar Ficha"
+        title="✨ Resetar Status"
         message={`Restaurar Vida, Pulos, Contadores, Consumíveis e Especiais de ${actorDisplayName} mantendo a mesma build?`}
-        confirmLabel="Sim, limpar ficha"
+        confirmLabel="Sim, resetar status"
         cancelLabel={localization["UI.Common.Cancel"] || "Cancelar"}
         confirmVariant="info"
         onConfirm={() => {

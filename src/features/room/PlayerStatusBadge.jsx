@@ -1,6 +1,6 @@
 import React from 'react';
 
-const PlayerStatusBadge = ({ player, isCurrentPlayer = false, localization = {} }) => {
+const PlayerStatusBadge = ({ player, localization = {} }) => {
   const getStatusInfo = () => {
     switch (player.status) {
       case 'selecting':
@@ -14,7 +14,7 @@ const PlayerStatusBadge = ({ player, isCurrentPlayer = false, localization = {} 
         return {
           text: player.character_name 
             ? `${localization['UI.PlayerStatus.CreatingCharacter'] || 'Criando personagem'} (${player.character_name})`
-            : (localization['UI.PlayerStatus.CreatingCharacter'] || 'UI.PlayerStatus.CreatingCharacter'),
+            : (localization['UI.PlayerStatus.CreatingCharacter'] || 'Criando personagem'),
           bgColor: 'bg-warning',
           textColor: 'text-dark',
           icon: '⚙️'
@@ -40,13 +40,10 @@ const PlayerStatusBadge = ({ player, isCurrentPlayer = false, localization = {} 
   const statusInfo = getStatusInfo();
 
   return (
-    <div className={`badge ${statusInfo.bgColor} ${statusInfo.textColor} d-flex align-items-center gap-1`}>
-      <span>{statusInfo.icon}</span>
-      <span className="">{statusInfo.text}</span>
-      {isCurrentPlayer && (
-        <span className="badge bg-primary ms-1">{localization['UI.You'] || 'Você'}</span>
-      )}
-    </div>
+    <span className={`badge ${statusInfo.bgColor} ${statusInfo.textColor} d-inline-flex align-items-center gap-1`}>
+      <span aria-hidden="true">{statusInfo.icon}</span>
+      <span>{statusInfo.text}</span>
+    </span>
   );
 };
 

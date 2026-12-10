@@ -1,5 +1,15 @@
+import {
+  extractAbilityTimings,
+  deriveCombatTimingSnapshot,
+  evaluateAbilityUsage,
+  getTurnState,
+  SUPPORTED_DICE,
+  rollDice,
+  parseDiceExpression,
+  createRoomActivityEntry
+} from "../../rules"
 import { createClient } from "@supabase/supabase-js"
-import { supabase } from "../../config/supabaseClient"
+import { supabase, supabaseConfig } from "../../config/supabaseClient"
 import { RoomService } from "../../services/roomService"
 import { CombatService } from "../../services/combatService"
 import authService from "../../services/authService"
@@ -63,8 +73,8 @@ async function safeRun(fn) {
   }
 }
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || import.meta.env.REACT_APP_SUPABASE_URL || ""
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || import.meta.env.REACT_APP_SUPABASE_ANON_KEY || ""
+const SUPABASE_URL = supabaseConfig.url
+const SUPABASE_ANON_KEY = supabaseConfig.anonKey
 
 // Controla o cooldown do rate limiter de createRoomWithHost (5s) entre Suíte 6 e Suíte 7
 let lastSandboxRoomCreatedAt = 0
@@ -604,7 +614,149 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
             const extractedSword = weaponsM2.find((w) => w.ID === sword.ID)
             assertEqual(extractedSword?.Damage, "Infinito", "Arma extraída no Modo 2 deve refletir Damage Infinito")
 
+            assertEqual(typeof extractedSword?.Dices, "string", "Dices normalizado deve permanecer string")
+
+            const restrictedAttack = { ID: "Attack.OnlyM2", Name: "Só M2", Dices: 2, LoadTime: 1, Damage: 5, modeRestriction: "mode2" }
+            const filteredM1 = extractPlayerWeapons(
+              { character: { actor: eclipse, selections: { attacks: [restrictedAttack], weapons: [] } } },
+              "mode1",
+              localization
+            )
+            assertEqual(filteredM1.length, 0, "Ataque com modeRestriction=mode2 deve ser ocultado no mode1")
+
             return "Extração de armas próprias, copiadas e por modo validada"
+          }
+        },
+        {
+          id: "ability-timing-pad-and-turns",
+          name: "Motor P/A/D (Turno, Antes/Depois do inimigo rolar) e ordem de turnos",
+          run: () => {
+            const cardP = { ID: "Power.TestP", Name: "Teleporte (P)", Description: "Move 4 casas." }
+            const cardA = { ID: "Power.TestA", Name: "Escudo (A)", Description: "Bloqueia 2 dados." }
+            const cardD = { ID: "Power.TestD", Name: "Revanche (D)", Description: "Altera um dado." }
+            const cardAD = { ID: "Power.TestAD", Name: "Reflexo (A/D)", Description: "Em combate." }
+
+            assertEqual(extractAbilityTimings({ item: cardP }).join(","), "P", "Falha ao extrair (P)")
+            assertEqual(extractAbilityTimings({ item: cardA }).join(","), "A", "Falha ao extrair (A)")
+            assertEqual(extractAbilityTimings({ item: cardD }).join(","), "D", "Falha ao extrair (D)")
+            assertEqual(extractAbilityTimings({ item: cardAD }).join(","), "A,D", "Falha ao extrair (A/D)")
+
+            // 1. Fora de combate, no meu turno -> P liberado, A e D exigem Forçar Uso
+            const noCombatSnap = deriveCombatTimingSnapshot({ combat: null, combatGroup: [], currentPlayerId: "p1" })
+            const evalP_myTurn = evaluateAbilityUsage({
+              item: cardP,
+              matchStatus: "in_progress",
+              isInMatch: true,
+              isMyTurn: true,
+              combatSnapshot: noCombatSnap
+            })
+            const evalP_otherTurn = evaluateAbilityUsage({
+              item: cardP,
+              matchStatus: "in_progress",
+              isInMatch: true,
+              isMyTurn: false,
+              combatSnapshot: noCombatSnap
+            })
+            assert(evalP_myTurn.canUse === true && !evalP_myTurn.requiresForce, "P deveria estar liberado no meu turno fora de combate")
+            assert(evalP_otherTurn.canUse === false && evalP_otherTurn.requiresForce, "P fora do meu turno deve exigir Forçar Uso")
+
+            // 2. Em combate (atacante), antes do defensor rolar -> A liberado, D e P bloqueados
+            const combatBeforeEnemy = {
+              id: "c1",
+              status: "in_progress",
+              combat_phase: "rolling",
+              current_round: 1,
+              attacker_id: "p1",
+              defender_id: "p2",
+              round_data: [{ round: 1, action_type: "attack", attacker: { rolled: true }, defender: { rolled: false } }]
+            }
+            const snapBefore = deriveCombatTimingSnapshot({ combat: combatBeforeEnemy, currentPlayerId: "p1" })
+            assert(
+              evaluateAbilityUsage({ item: cardA, matchStatus: "in_progress", isInMatch: true, isMyTurn: false, combatSnapshot: snapBefore })
+                .canUse === true,
+              "A deveria liberar antes do inimigo rolar"
+            )
+            assert(
+              evaluateAbilityUsage({ item: cardD, matchStatus: "in_progress", isInMatch: true, isMyTurn: false, combatSnapshot: snapBefore })
+                .requiresForce === true,
+              "D não deveria liberar antes do inimigo rolar"
+            )
+            assert(
+              evaluateAbilityUsage({ item: cardP, matchStatus: "in_progress", isInMatch: true, isMyTurn: true, combatSnapshot: snapBefore })
+                .requiresForce === true,
+              "P não deveria liberar durante combate"
+            )
+
+            // 3. Em combate (atacante), depois do defensor rolar -> D liberado, A bloqueado
+            const combatAfterEnemy = {
+              ...combatBeforeEnemy,
+              round_data: [{ round: 1, action_type: "attack", attacker: { rolled: true }, defender: { rolled: true } }]
+            }
+            const snapAfter = deriveCombatTimingSnapshot({ combat: combatAfterEnemy, currentPlayerId: "p1" })
+            assert(
+              evaluateAbilityUsage({ item: cardD, matchStatus: "in_progress", isInMatch: true, isMyTurn: false, combatSnapshot: snapAfter })
+                .canUse === true,
+              "D deveria liberar depois do inimigo rolar"
+            )
+            assert(
+              evaluateAbilityUsage({ item: cardA, matchStatus: "in_progress", isInMatch: true, isMyTurn: false, combatSnapshot: snapAfter })
+                .requiresForce === true,
+              "A não deveria liberar depois do inimigo rolar"
+            )
+
+            // 4. getTurnState
+            const turnState = getTurnState({
+              roomData: { match_status: "in_progress", turn_order: ["p2", "p1"], current_turn_player_id: "p1", turn_number: 2 },
+              players: [
+                { id: "p1", name: "Ana", in_match: true },
+                { id: "p2", name: "Bia", in_match: true }
+              ],
+              currentPlayerId: "p1"
+            })
+            assert(turnState.isMyTurn === true && turnState.turnNumber === 2, "getTurnState falhou ao identificar turno atual")
+
+            return "Regras P, A, D (1v1/Multi) e leitura de turno validadas"
+          }
+        },
+        {
+          id: "dice-roller-and-activity-log",
+          name: "Rolador d4–d20, parser de terrenos clicáveis e fábrica de histórico",
+          run: () => {
+            // 1. Testa todos os dados suportados (d4 até d20) e soma de múltiplos dados
+            SUPPORTED_DICE.forEach((sides) => {
+              const single = rollDice({ sides, count: 1 })
+              assertEqual(single.rolls.length, 1, `d${sides} deveria gerar 1 dado`)
+              assert(single.total >= 1 && single.total <= sides, `Resultado de d${sides} fora da faixa: ${single.total}`)
+
+              const multi = rollDice({ sides, count: 3 })
+              assertEqual(multi.rolls.length, 3, `3d${sides} deveria gerar 3 dados`)
+              const expectedSum = multi.rolls.reduce((acc, v) => acc + v, 0)
+              assertEqual(multi.total, expectedSum, `Soma incorreta para 3d${sides}`)
+            })
+
+            // 2. Parser de terrenos clicáveis
+            const city = parseDiceExpression("Cidade: d20")
+            assert(city && city.sides === 20 && city.count === 1, "Falha ao ler d20 em 'Cidade: d20'")
+
+            const multiDice = parseDiceExpression("2d12")
+            assert(multiDice && multiDice.sides === 12 && multiDice.count === 2, "Falha ao ler 2d12")
+
+            const invalid = parseDiceExpression("Sem dado (d100)")
+            assert(invalid === null, "Não deveria aceitar d100 como dado suportado")
+
+            // 3. Fábrica de histórico da sala
+            const entry = createRoomActivityEntry({
+              category: "dice",
+              actorName: "NatsuDark64",
+              title: "rolou d20: 18",
+              detail: "Terreno — Cidade"
+            })
+            assert(
+              Boolean(entry.id) && entry.category === "dice" && entry.actorName === "NatsuDark64",
+              "createRoomActivityEntry retornou estrutura inválida"
+            )
+
+            return "Dados d4–d20, parser de terrenos e eventos de histórico validados"
           }
         }
       ]
@@ -813,31 +965,26 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
         },
         {
           id: "serverless-api-endpoints",
-          name: "Rotas /api: public-config (200) e proteção sem token em /api/admin/delete-user (401)",
+          name: "Rotas /api: proteção sem token em /api/admin/delete-user (401)",
           run: async () => {
-            let cfgRes
+            let unauthRes
             try {
-              cfgRes = await fetch("/api/public-config")
+              unauthRes = await fetch("/api/admin/delete-user", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ userId: "00000000-0000-0000-0000-000000000000" })
+              })
             } catch {
               throw new SkipTestError("Servidor Serverless indisponível neste host")
             }
 
-            const contentType = cfgRes.headers.get("content-type") || ""
-            if (!cfgRes.ok || !contentType.includes("application/json")) {
+            const contentType = unauthRes.headers.get("content-type") || ""
+            if (!contentType.includes("application/json")) {
               throw new SkipTestError('Rotas /api indisponíveis neste preview (rode com "npm run dev" ou na Vercel)')
             }
 
-            const data = await cfgRes.json()
-            assert(Boolean(data.supabaseUrl && data.supabaseAnonKey), "JSON de /api/public-config incompleto")
-
-            const unauthRes = await fetch("/api/admin/delete-user", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ userId: "00000000-0000-0000-0000-000000000000" })
-            })
             assertEqual(unauthRes.status, 401, "Rota admin sem token deve responder 401")
-
-            return "/api/public-config OK (200) e middleware admin bloqueou sem token (401)"
+            return "Middleware admin bloqueou requisição sem token (401)"
           }
         }
       ]
@@ -1023,33 +1170,23 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
           run: async () => {
             const fakeUuid = "00000000-0000-0000-0000-000000000000"
 
-            const [confirmRes, phaseRes, rollRes, sharedRes, oppRes] = await Promise.all([
-              CombatService.confirmDefenseWeapon({
-                combatId: fakeUuid,
-                defenderWeapon: null,
-                roundData: [],
-                totalRounds: 1
-              }),
+            const [confirmRes, phaseRes, rollRes, sharedRes, oppRes, equipRes, advanceRes, manageRes, swapRes, cancelRes] = await Promise.all([
+              CombatService.confirmDefenseWeapon({ combatId: fakeUuid, defenderWeapon: null, roundData: [], totalRounds: 1 }),
               CombatService.updateCombatGroupPhase(fakeUuid, "show_results"),
-              CombatService.updateCombatRoll({
-                combatId: fakeUuid,
-                roundIndex: 0,
-                isAttacker: true,
-                roll: [6],
-                total: 6
-              }),
-              CombatService.updateCombatGroupSharedRoll({
-                combatGroupId: fakeUuid,
-                roll: [6],
-                total: 6
-              }),
+              CombatService.updateCombatRoll({ combatId: fakeUuid, roundIndex: 0, isAttacker: true, roll: [6], total: 6 }),
+              CombatService.updateCombatGroupSharedRoll({ combatGroupId: fakeUuid, roll: [6], total: 6 }),
               CombatService.addOpportunityAttack({
                 combatId: fakeUuid,
                 playerId: fakeUuid,
                 playerName: "Teste",
                 weapon: { Name: "Teste", Dices: "1", LoadTime: "0", Damage: "1" },
                 target: "attacker"
-              })
+              }),
+              CombatService.updateCombatEquipment({ combatId: fakeUuid, defenseDices: 2 }),
+              CombatService.advanceCombatRound(fakeUuid),
+              CombatService.manageCombatRounds({ combatId: fakeUuid, action: "add", whoActs: "attacker" }),
+              CombatService.swapCombatDefender(fakeUuid, fakeUuid),
+              CombatService.cancelCombat({ combatId: fakeUuid })
             ])
 
             const isMissingRpc = (err) =>
@@ -1069,7 +1206,25 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
             assert(sharedRes.success === false, "update_combat_group_shared_roll deve rejeitar grupo inexistente")
             assert(oppRes.success === false, "add_opportunity_attack deve rejeitar combate inexistente")
 
-            return "Todas as 5 RPCs de combate (incl. v5.6) instaladas e validando entradas"
+            const allResults = [
+              ["confirm_defense_weapon", confirmRes],
+              ["update_combat_group_phase", phaseRes],
+              ["update_combat_roll", rollRes],
+              ["update_combat_group_shared_roll", sharedRes],
+              ["add_opportunity_attack", oppRes],
+              ["update_combat_equipment", equipRes],
+              ["advance_combat_round", advanceRes],
+              ["manage_combat_rounds", manageRes],
+              ["swap_combat_defender", swapRes],
+              ["cancel_combat", cancelRes]
+            ]
+
+            allResults.forEach(([rpcName, res]) => {
+              assert(!isMissingRpc(res.error), `RPC ${rpcName} não encontrada no banco`)
+              assert(res.success === false, `${rpcName} deve rejeitar ID inexistente`)
+            })
+
+            return "Todas as 10 RPCs de combate (v5.7) instaladas e validando entradas"
           }
         }
       ]
@@ -1199,6 +1354,10 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
               const playerB = joinB.data.player
               const playerC = joinC.data.player
 
+              // Segurança RLS/Trigger: conta comum NÃO pode alterar room_id diretamente
+              const hijackRoom = await botB.client.from("players").update({ room_id: "000000" }).eq("id", playerB.id)
+              assert(Boolean(hijackRoom.error), "Trigger falhou: conta comum conseguiu alterar room_id diretamente")
+
               // 4. Todos escolhem personagem, gravam cartas secretas no cofre e ficam prontos
               await Promise.all([
                 botA.client
@@ -1213,15 +1372,13 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
                   .from("players")
                   .update({ status: "ready", actor_id: "Ryan", character_name: "Ryan", defense_dice_count: 1 })
                   .eq("id", playerC.id),
-                botA.client
-                  .from("player_private_state")
-                  .upsert({
-                    player_id: playerA.id,
-                    user_id: botA.userId,
-                    actor_id: "Impact",
-                    selections: { attacks: ["Attack.Impact1"] },
-                    notes: { secret: "segredoA" }
-                  })
+                botA.client.from("player_private_state").upsert({
+                  player_id: playerA.id,
+                  user_id: botA.userId,
+                  actor_id: "Impact",
+                  selections: { attacks: ["Attack.Impact1"] },
+                  notes: { secret: "segredoA" }
+                })
               ])
 
               // Sigilo real do cofre privado: Bot B NÃO consegue ler player_private_state do Bot A
@@ -1495,14 +1652,31 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
               })
               assert(oppRollC.data?.success && oppDefA.data?.success, "Rolagem da rodada de oportunidade falhou")
 
-              await botA.client.from("combat_notifications").update({ status: "cancelled" }).eq("id", duelId)
+              // Segurança RLS: participante NÃO pode alterar combat_notifications via UPDATE direto
+              // (No Postgres, RLS em UPDATE filtra a linha em silêncio e retorna 0 linhas afetadas, sem erro)
+              const directCombatHack = await botB.client
+                .from("combat_notifications")
+                .update({ attack_data: { Name: "Hack", Dices: "6", LoadTime: "0", Damage: "999" } })
+                .eq("id", duelId)
+                .select("id, attack_data")
+
+              assert(
+                Boolean(directCombatHack.error) || (directCombatHack.data || []).length === 0,
+                "RLS falhou: participante conseguiu adulterar combate via UPDATE direto"
+              )
+
+              const { data: duelAfterHack } = await botA.client.from("combat_notifications").select("attack_data").eq("id", duelId).single()
+              assert(duelAfterHack?.attack_data?.Name !== "Hack", "RLS falhou: attack_data foi sobrescrito no banco via UPDATE direto")
+
+              const cancelDuel = await botA.client.rpc("cancel_combat", { p_combat_id: duelId })
+              assert(!cancelDuel.error && cancelDuel.data?.success === true, "RPC cancel_combat falhou no 1v1")
 
               return "OK (RLS não-admin → Cofre → Multi Único → Multi Completo/Race/Anti-Cheat → Oportunidade) + bots limpos"
             } finally {
               if (roomId) {
-                await safeRun(() => supabase.rpc('admin_delete_room', { p_room_id: roomId }));
+                await safeRun(() => supabase.rpc("admin_delete_room", { p_room_id: roomId }))
               }
-              await destroyBlackBoxBots(bots, adminToken);
+              await destroyBlackBoxBots(bots, adminToken)
             }
           }
         },
@@ -1555,12 +1729,59 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
               const startRes = await botA.client.rpc("start_match", { p_room_id: roomId })
               assert(!startRes.error && startRes.data?.success, `start_match falhou: ${startRes.error?.message}`)
 
+              // Inicia combate contra Bot C e valida cancelamento automático ao se declarar eliminado
+              const preElimCombat = await botA.client.rpc("start_combat", {
+                p_room_id: roomId,
+                p_attacker_id: playerA.id,
+                p_defender_ids: [playerC.id],
+                p_attack_data: { Name: "Teste Elim", Dices: "1", LoadTime: "0", Damage: "1" },
+                p_allow_counter_attack: false,
+                p_allow_opportunity_attacks: false
+              })
+              assert(preElimCombat.data?.success === true, "Combate pré-eliminação falhou")
+
+              // Valida inicialização e controle de turnos (v5.9)
+              const { data: roomTurnStart } = await botA.client
+                .from("rooms")
+                .select("turn_order, current_turn_player_id, turn_number")
+                .eq("id", roomId)
+                .single()
+              assert(
+                Array.isArray(roomTurnStart?.turn_order) && roomTurnStart.turn_order.length === 3,
+                "start_match deveria inicializar turn_order com os 3 participantes"
+              )
+              assert(Boolean(roomTurnStart?.current_turn_player_id), "start_match deveria definir current_turn_player_id")
+
+              // Jogador comum (Bot B) NÃO pode sortear turnos nem definir manualmente
+              const illegalShuffle = await botB.client.rpc("manage_room_turn", {
+                p_room_id: roomId,
+                p_action: "shuffle"
+              })
+              assert(illegalShuffle.data?.success === false, "manage_room_turn deveria bloquear shuffle para não-anfitrião")
+
+              // Anfitrião (Bot A) define o turno para Bot C e testa avanço após eliminação
+              const setTurnC = await botA.client.rpc("manage_room_turn", {
+                p_room_id: roomId,
+                p_action: "set",
+                p_target_player_id: playerC.id
+              })
+              assert(
+                !setTurnC.error && setTurnC.data?.current_turn_player_id === playerC.id,
+                "Anfitrião deveria conseguir definir o turno para Bot C"
+              )
+
               // 2. Bot C se declara eliminado por Bot A (#1)
               const elimC = await botC.client.rpc("declare_elimination", {
                 p_player_id: playerC.id,
                 p_killer_player_id: playerA.id
               })
               assert(!elimC.error && elimC.data?.elimination_order === 1, "Bot C deveria ser o 1º eliminado")
+
+              const { data: roomAfterElimC } = await botA.client.from("rooms").select("current_turn_player_id").eq("id", roomId).single()
+              assert(
+                roomAfterElimC?.current_turn_player_id && roomAfterElimC.current_turn_player_id !== playerC.id,
+                "declare_elimination deveria avançar o turno automaticamente quando o jogador da vez é eliminado"
+              )
 
               // 3. Bot B simula "Sair da Sala" no meio da partida (fica offline, mas ainda vivo na partida)
               const offB = await botB.client.from("players").update({ is_connected: false }).eq("id", playerB.id)
@@ -1615,18 +1836,29 @@ export function buildTestSuites({ gameData, localization, currentUser }) {
                 playersAfter.every((p) => p.in_match === false && p.is_alive === true),
                 "Jogadores prontos para Rematch"
               )
+              // 10. Valida exclusão de conta COM histórico de partida (correção FK em _recalculate_player_stats)
+              const delBotCRes = await fetch("/api/admin/delete-user", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  "Authorization": `Bearer ${adminToken}`
+                },
+                body: JSON.stringify({ userId: botC.userId })
+              })
+              assert(delBotCRes.ok, "Falha ao deletar conta com histórico de partida (erro FK)")
+              bots = bots.filter((b) => b.userId !== botC.userId)
 
               return "OK (Eliminação → Offline → Master Eliminate → Vitória → Stats/Rivalidades → Rematch) + tudo limpo"
             } finally {
               if (createdMatchId) {
-                await safeRun(() => supabase.rpc('admin_delete_match', { p_match_id: createdMatchId }));
+                await safeRun(() => supabase.rpc("admin_delete_match", { p_match_id: createdMatchId }))
               }
               if (roomId) {
-                await safeRun(() => supabase.rpc('admin_delete_room', { p_room_id: roomId }));
+                await safeRun(() => supabase.rpc("admin_delete_room", { p_room_id: roomId }))
               }
-              await destroyBlackBoxBots(bots, adminToken);
-              authService.clearLeaderboardCache();
-              statsService.clearCache();
+              await destroyBlackBoxBots(bots, adminToken)
+              authService.clearLeaderboardCache()
+              statsService.clearCache()
             }
           }
         }

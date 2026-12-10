@@ -15,8 +15,8 @@ async function verifyAdmin(req) {
     return { error: "Token de autenticação vazio", status: 401 }
   }
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.REACT_APP_SUPABASE_URL || process.env.SUPABASE_URL
-  const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.REACT_APP_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY
+  const supabaseUrl = process.env.VITE_SUPABASE_URL
+  const supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY
 
   if (!supabaseUrl || !supabaseAnonKey) {
     return { error: "Configuração do servidor incompleta", status: 500 }
@@ -51,14 +51,8 @@ async function verifyAdmin(req) {
 /**
  * Cria um Supabase client com SERVICE_ROLE key (bypassa RLS apenas no servidor).
  */
-/**
- * Cria um Supabase client com SERVICE_ROLE key (bypassa RLS apenas no servidor).
- */
 function getServiceClient() {
-  const supabaseUrl =
-    process.env.VITE_SUPABASE_URL ||
-    process.env.REACT_APP_SUPABASE_URL ||
-    process.env.SUPABASE_URL
+  const supabaseUrl = process.env.VITE_SUPABASE_URL
   const serviceRoleKey =
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
     process.env.supabase_service_role_key

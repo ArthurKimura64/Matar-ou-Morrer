@@ -26,7 +26,8 @@ export const useCharacterSheet = ({
   onChangeMode,
   matchStatus = null,
   matchStartedAt = null,
-  isInMatch = false
+  isInMatch = false,
+  onAbilityUsed
 }) => {
   const isSoloMode = !currentPlayer?.id && (!Array.isArray(players) || players.length === 0)
 
@@ -133,11 +134,13 @@ export const useCharacterSheet = ({
         privatePayload.used_items = payload.used_items
       }
 
-      await savePrivateFields(playerId, privatePayload)
-      await syncPublicCharacteristics({
-        nextUsed: payload.used_items || usedItemsRef.current,
-        nextConverted: payload.selections?.convertedPowers || []
-      })
+      await Promise.all([
+        savePrivateFields(playerId, privatePayload),
+        syncPublicCharacteristics({
+          nextUsed: payload.used_items || usedItemsRef.current,
+          nextConverted: payload.selections?.convertedPowers || []
+        })
+      ])
     },
     [savePrivateFields, syncPublicCharacteristics]
   )
@@ -397,15 +400,23 @@ export const useCharacterSheet = ({
       })
 
       const hasSavedCounters = Boolean(currentPlayer.counters && Object.keys(currentPlayer.counters).length > 0)
+      const publicAdditional = stripNotesFromAdditionalCounters(resolvedAdditional)
 
-      const publicInitPayload = {
-        ...(!hasSavedCounters ? { counters: resolvedCounters } : {}),
-        characteristics: publicSummary,
-        additional_counters: stripNotesFromAdditionalCounters(resolvedAdditional)
+      const publicInitPayload = {}
+      if (JSON.stringify(currentPlayer.counters || {}) !== JSON.stringify(resolvedCounters)) {
+        publicInitPayload.counters = resolvedCounters
+      }
+      if (JSON.stringify(currentPlayer.characteristics || {}) !== JSON.stringify(publicSummary)) {
+        publicInitPayload.characteristics = publicSummary
+      }
+      if (JSON.stringify(currentPlayer.additional_counters || {}) !== JSON.stringify(publicAdditional)) {
+        publicInitPayload.additional_counters = publicAdditional
       }
 
-      if (onPlayerPatch) onPlayerPatch(publicInitPayload)
-      updatePublicFields(currentPlayer.id, publicInitPayload)
+      if (Object.keys(publicInitPayload).length > 0) {
+        if (onPlayerPatch) onPlayerPatch(publicInitPayload)
+        updatePublicFields(currentPlayer.id, publicInitPayload)
+      }
     } else {
       let restored = false
       try {
@@ -485,10 +496,11 @@ export const useCharacterSheet = ({
       setUnlockedItems(nextUnlocked)
 
       onPrivateStatePatch?.({ unlocked_items: arr })
+      const writes = [syncPublicCharacteristics({ nextUnlocked })]
       if (currentPlayerIdRef.current) {
-        await savePrivateFields(currentPlayerIdRef.current, { unlocked_items: arr })
+        writes.push(savePrivateFields(currentPlayerIdRef.current, { unlocked_items: arr }))
       }
-      await syncPublicCharacteristics({ nextUnlocked })
+      await Promise.all(writes)
     },
     [selections?.specials, selections?.passiveSpecials, onPrivateStatePatch, savePrivateFields, syncPublicCharacteristics]
   )
@@ -538,26 +550,27 @@ export const useCharacterSheet = ({
 
   const handleAssignCopy = useCallback(
     (slotKey, categoryKey, item) => {
-      setCopycatAssignments((prev) => {
-        const nextCategory = { ...(prev[categoryKey] || {}) }
-        if (item) nextCategory[slotKey] = item
-        else delete nextCategory[slotKey]
+      const prev = copycatRef.current || {}
+      const nextCategory = { ...(prev[categoryKey] || {}) }
+      if (item) nextCategory[slotKey] = item
+      else delete nextCategory[slotKey]
 
-        const updated = { ...prev, [categoryKey]: nextCategory }
-        const nextSelections = { ...selections, copycatAssignments: updated }
+      const updated = { ...prev, [categoryKey]: nextCategory }
+      copycatRef.current = updated
+      setCopycatAssignments(updated)
 
-        onPrivateStatePatch?.({ selections: nextSelections })
-        if (currentPlayerIdRef.current) {
-          savePrivateFields(currentPlayerIdRef.current, {
-            selections: serializeSelections(nextSelections)
-          })
-        }
-        syncPublicCharacteristics({ nextCopycat: updated })
-        return updated
-      })
+      const nextSelections = { ...selections, copycatAssignments: updated }
+      onPrivateStatePatch?.({ selections: nextSelections })
+
+      if (currentPlayerIdRef.current) {
+        savePrivateFields(currentPlayerIdRef.current, {
+          selections: serializeSelections(nextSelections)
+        })
+      }
+      syncPublicCharacteristics({ nextCopycat: updated })
     },
     [selections, onPrivateStatePatch, savePrivateFields, syncPublicCharacteristics]
-  )
+  ) 
 
   const handleCounterChange = useCallback(
     (id, value) => {
@@ -618,14 +631,15 @@ export const useCharacterSheet = ({
   }, [])
 
   const handleUseItem = useCallback(
-    async (itemId) => {
+    async (itemId, { forced = false } = {}) => {
       const lockKey = `use_${itemId}`
       if (processingIdsRef.current.has(lockKey)) return
       processingIdsRef.current.add(lockKey)
 
       try {
         const nextUsed = new Set(usedItemsRef.current)
-        if (nextUsed.has(itemId)) {
+        const wasUsed = nextUsed.has(itemId)
+        if (wasUsed) {
           nextUsed.delete(itemId)
         } else {
           nextUsed.add(itemId)
@@ -636,15 +650,21 @@ export const useCharacterSheet = ({
         setUsedItems(nextUsed)
         onPrivateStatePatch?.({ used_items: arr })
 
-        if (currentPlayerIdRef.current) {
-          await savePrivateFields(currentPlayerIdRef.current, { used_items: arr })
+        if (!wasUsed && typeof onAbilityUsed === "function") {
+          const itemLabel = localization[itemId] || itemId
+          onAbilityUsed({ itemId, itemLabel, forced })
         }
-        await syncPublicCharacteristics({ nextUsed })
+
+        const writes = [syncPublicCharacteristics({ nextUsed })]
+        if (currentPlayerIdRef.current) {
+          writes.push(savePrivateFields(currentPlayerIdRef.current, { used_items: arr }))
+        }
+        await Promise.all(writes)
       } finally {
         processingIdsRef.current.delete(lockKey)
       }
     },
-    [onPrivateStatePatch, savePrivateFields, syncPublicCharacteristics]
+    [localization, onAbilityUsed, onPrivateStatePatch, savePrivateFields, syncPublicCharacteristics]
   )
 
   const handleUnlockItem = useCallback(
@@ -662,10 +682,11 @@ export const useCharacterSheet = ({
         setUnlockedItems(nextUnlocked)
         onPrivateStatePatch?.({ unlocked_items: arr })
 
+        const writes = [syncPublicCharacteristics({ nextUnlocked })]
         if (currentPlayerIdRef.current) {
-          await savePrivateFields(currentPlayerIdRef.current, { unlocked_items: arr })
+          writes.push(savePrivateFields(currentPlayerIdRef.current, { unlocked_items: arr }))
         }
-        await syncPublicCharacteristics({ nextUnlocked })
+        await Promise.all(writes)
       } finally {
         processingIdsRef.current.delete(lockKey)
       }
@@ -687,10 +708,11 @@ export const useCharacterSheet = ({
       setUsedItems(nextUsed)
       onPrivateStatePatch?.({ used_items: arr })
 
+      const writes = [syncPublicCharacteristics({ nextUsed })]
       if (currentPlayerIdRef.current) {
-        await savePrivateFields(currentPlayerIdRef.current, { used_items: arr })
+        writes.push(savePrivateFields(currentPlayerIdRef.current, { used_items: arr }))
       }
-      await syncPublicCharacteristics({ nextUsed })
+      await Promise.all(writes)
     },
     [selections, copycatAssignments, onPrivateStatePatch, savePrivateFields, syncPublicCharacteristics]
   )
@@ -709,10 +731,11 @@ export const useCharacterSheet = ({
       setUnlockedItems(nextUnlocked)
       onPrivateStatePatch?.({ unlocked_items: arr })
 
+      const writes = [syncPublicCharacteristics({ nextUnlocked })]
       if (currentPlayerIdRef.current) {
-        await savePrivateFields(currentPlayerIdRef.current, { unlocked_items: arr })
+        writes.push(savePrivateFields(currentPlayerIdRef.current, { unlocked_items: arr }))
       }
-      await syncPublicCharacteristics({ nextUnlocked })
+      await Promise.all(writes)
     },
     [selections, copycatAssignments, onPrivateStatePatch, savePrivateFields, syncPublicCharacteristics]
   )
@@ -736,96 +759,109 @@ export const useCharacterSheet = ({
     [onPlayerPatch, updatePublicFields]
   )
 
-  // Reset suave: restaura Vida/Pulos/Contadores/Consumíveis/Especiais mantendo o mesmo personagem e build
-  const handleSoftReset = useCallback(async () => {
-    if (!actor) return
+  // Reset suave: restaura Vida/Pulos/Contadores/Consumíveis/Especiais/Cópias mantendo personagem e build
+  const handleSoftReset = useCallback(
+    async ({ syncServer = true } = {}) => {
+      if (!actor) return
 
-    const characterName = localization[`Character.Name.${actor.ID}`] || actor.ID
-    const resetAdditional = getCharacterAdditionalCounters(characterName, {
+      const characterName = localization[`Character.Name.${actor.ID}`] || actor.ID
+      const resetAdditional = getCharacterAdditionalCounters(characterName, {
+        actor,
+        selections,
+        gameData,
+        localization
+      })
+
+      countersRef.current = initialCounters
+      setCounters(initialCounters)
+      setSoloKills(0)
+      prevKillCountRef.current = 0
+      usedItemsRef.current = new Set()
+      setUsedItems(new Set())
+      unlockedItemsRef.current = new Set()
+      setUnlockedItems(new Set())
+      exposedCardsRef.current = new Set()
+      setExposedCards(new Set())
+      copycatRef.current = {}
+      setCopycatAssignments({})
+      setAdditionalCounters(resetAdditional)
+      vlast.resetConvertedPowers()
+
+      if (Utils.modeSystem.hasModes(actor) || currentMode !== "mode1") {
+        handleModeChange("mode1")
+      }
+
+      if (isSoloMode) {
+        localStorage.removeItem(SOLO_SHEET_STORAGE_KEY)
+        return
+      }
+
+      const hasCopycatToClear = Boolean(selections?.copycatAssignments && Object.keys(selections.copycatAssignments).length > 0)
+      const hasConvertedToClear = Boolean(selections?.convertedPowers?.length)
+      const needsSelectionsReset = hasCopycatToClear || hasConvertedToClear
+
+      const nextSelections = needsSelectionsReset ? { ...selections, copycatAssignments: {}, convertedPowers: [] } : selections
+
+      const publicSummary = buildPublicCharacteristicsSummary({
+        actor,
+        selections: nextSelections,
+        usedItems: [],
+        unlockedItems: [],
+        copycatAssignments: {},
+        convertedPowers: []
+      })
+
+      const publicReset = {
+        counters: initialCounters,
+        characteristics: publicSummary,
+        exposed_cards: [],
+        additional_counters: stripNotesFromAdditionalCounters(resetAdditional)
+      }
+
+      const privateReset = {
+        used_items: [],
+        unlocked_items: [],
+        notes: {},
+        ...(needsSelectionsReset ? { selections: serializeSelections(nextSelections) } : {})
+      }
+
+      if (onPlayerPatch) onPlayerPatch(publicReset)
+      onPrivateStatePatch?.({
+        used_items: [],
+        unlocked_items: [],
+        notes: {},
+        ...(needsSelectionsReset ? { selections: nextSelections } : {})
+      })
+
+      // Só grava no banco se for reset manual (no início da partida o start_match já limpou no servidor)
+      if (syncServer && currentPlayerIdRef.current) {
+        await Promise.all([
+          updatePublicFields(currentPlayerIdRef.current, publicReset),
+          savePrivateFields(currentPlayerIdRef.current, privateReset)
+        ])
+      } else if (currentPlayerIdRef.current) {
+        // Atualiza apenas o resumo numérico público caso o jogador tivesse usado cartas na partida anterior
+        await updatePublicFields(currentPlayerIdRef.current, {
+          characteristics: publicSummary
+        })
+      }
+    },
+    [
       actor,
+      localization,
       selections,
       gameData,
-      localization
-    })
-
-    countersRef.current = initialCounters
-    setCounters(initialCounters)
-    setSoloKills(0)
-    prevKillCountRef.current = 0
-    usedItemsRef.current = new Set()
-    setUsedItems(new Set())
-    unlockedItemsRef.current = new Set()
-    setUnlockedItems(new Set())
-    exposedCardsRef.current = new Set()
-    setExposedCards(new Set())
-    setAdditionalCounters(resetAdditional)
-    vlast.resetConvertedPowers()
-
-    if (Utils.modeSystem.hasModes(actor) || currentMode !== "mode1") {
-      handleModeChange("mode1")
-    }
-
-    if (isSoloMode) {
-      localStorage.removeItem(SOLO_SHEET_STORAGE_KEY)
-      return
-    }
-
-    const nextSelections = selections?.convertedPowers?.length
-      ? { ...selections, convertedPowers: [] }
-      : selections
-
-    const publicSummary = buildPublicCharacteristicsSummary({
-      actor,
-      selections: nextSelections,
-      usedItems: [],
-      unlockedItems: [],
-      copycatAssignments: copycatRef.current,
-      convertedPowers: []
-    })
-
-    const publicReset = {
-      counters: initialCounters,
-      characteristics: publicSummary,
-      exposed_cards: [],
-      additional_counters: stripNotesFromAdditionalCounters(resetAdditional)
-    }
-
-    const privateReset = {
-      used_items: [],
-      unlocked_items: [],
-      notes: {},
-      ...(selections?.convertedPowers?.length ? { selections: serializeSelections(nextSelections) } : {})
-    }
-
-    if (onPlayerPatch) onPlayerPatch(publicReset)
-    onPrivateStatePatch?.({
-      used_items: [],
-      unlocked_items: [],
-      notes: {},
-      ...(selections?.convertedPowers?.length ? { selections: nextSelections } : {})
-    })
-
-    if (currentPlayerIdRef.current) {
-      await Promise.all([
-        updatePublicFields(currentPlayerIdRef.current, publicReset),
-        savePrivateFields(currentPlayerIdRef.current, privateReset)
-      ])
-    }
-  }, [
-    actor,
-    localization,
-    selections,
-    gameData,
-    initialCounters,
-    currentMode,
-    handleModeChange,
-    isSoloMode,
-    onPlayerPatch,
-    onPrivateStatePatch,
-    updatePublicFields,
-    savePrivateFields,
-    vlast.resetConvertedPowers
-  ])
+      initialCounters,
+      currentMode,
+      handleModeChange,
+      isSoloMode,
+      onPlayerPatch,
+      onPrivateStatePatch,
+      updatePublicFields,
+      savePrivateFields,
+      vlast.resetConvertedPowers
+    ]
+  )
 
   // Dispara reset suave automático quando uma NOVA partida inicia (ignora F5 no meio de partida ativa)
   const prevMatchStatusRef = useRef(matchStatus)
@@ -839,13 +875,12 @@ export const useCharacterSheet = ({
     if (prev !== "in_progress" && matchStatus === "in_progress" && isInMatch && matchStartedAt) {
       const storageKey = `kod_last_reset_${currentPlayer.id}`
       const alreadyReset =
-        lastAutoResetMatchRef.current === matchStartedAt ||
-        sessionStorage.getItem(storageKey) === matchStartedAt
+        lastAutoResetMatchRef.current === matchStartedAt || sessionStorage.getItem(storageKey) === matchStartedAt
 
       if (!alreadyReset) {
         lastAutoResetMatchRef.current = matchStartedAt
         sessionStorage.setItem(storageKey, matchStartedAt)
-        handleSoftReset()
+        handleSoftReset({ syncServer: false })
       }
     }
   }, [matchStatus, matchStartedAt, isInMatch, isSoloMode, currentPlayer?.id, handleSoftReset])
@@ -865,7 +900,7 @@ export const useCharacterSheet = ({
     }
 
     if (onReset) onReset()
-  }, [onReset, vlast.resetConvertedPowers])
+  }, [onReset, isSoloMode, vlast.resetConvertedPowers])
 
   return {
     isSoloMode,

@@ -143,7 +143,8 @@ export function extractPlayerWeapons(playerData, combatMode = 'mode1', localizat
     const originalModes = item.modes;
 
     // Se o item exige um modo específico diferente do atual, ignora
-    if (item.requiredMode && item.requiredMode !== combatMode) {
+    const modeLock = item.modeRestriction || item.requiredMode;
+    if (modeLock && modeLock !== combatMode) {
       return null;
     }
 
@@ -175,8 +176,15 @@ export function extractPlayerWeapons(playerData, combatMode = 'mode1', localizat
       activeMode: hasModes && originalModes ? combatMode : null
     };
 
+    const PROTECTED_KEYS = new Set([
+      'ID', 'Name', 'Description', 'Dices', 'LoadTime', 'Damage', 'Effects', 'modes'
+    ]);
+
     Object.keys(effectiveData).forEach((key) => {
-      if (key !== 'modes' && (typeof effectiveData[key] !== 'object' || effectiveData[key] === null)) {
+      if (
+        !PROTECTED_KEYS.has(key) &&
+        (typeof effectiveData[key] !== 'object' || effectiveData[key] === null)
+      ) {
         normalized[key] = effectiveData[key];
       }
     });

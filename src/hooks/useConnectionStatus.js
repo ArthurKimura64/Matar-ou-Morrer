@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RoomService } from '../services/roomService';
+import { subscribeAppResume } from "../utils/appResume"
 
-// Hook para monitorar status de conexão e fornecer feedback visual
+const CHECK_COOLDOWN_MS = 15000;
+
 export const useConnectionStatus = () => {
   const [connectionStatus, setConnectionStatus] = useState({
     isConnected: true,
@@ -9,19 +11,22 @@ export const useConnectionStatus = () => {
     lastCheck: Date.now(),
     isChecking: false
   });
+  const lastCheckAtRef = useRef(0);
 
   useEffect(() => {
     let checkInterval;
     let isMounted = true;
 
-    const checkConnection = async () => {
+    const checkConnection = async (force = false) => {
       if (!isMounted) return;
-      
-      setConnectionStatus(prev => ({ ...prev, isChecking: true }));
-      
+      const now = Date.now();
+      if (!force && now - lastCheckAtRef.current < CHECK_COOLDOWN_MS) return;
+      lastCheckAtRef.current = now;
+
+      setConnectionStatus((prev) => ({ ...prev, isChecking: true }));
+
       try {
         const result = await RoomService.testConnection();
-        
         if (isMounted) {
           setConnectionStatus({
             isConnected: result.connected,
@@ -33,7 +38,7 @@ export const useConnectionStatus = () => {
         }
       } catch (error) {
         if (isMounted) {
-          setConnectionStatus(prev => ({
+          setConnectionStatus((prev) => ({
             ...prev,
             isConnected: false,
             isChecking: false,
@@ -43,39 +48,29 @@ export const useConnectionStatus = () => {
       }
     };
 
-    // Verificação inicial
-    checkConnection();
+    checkConnection(true);
+    checkInterval = setInterval(() => checkConnection(false), 120000);
 
-    // Verificação periódica (a cada 2 minutos)
-    checkInterval = setInterval(checkConnection, 120000);
-
-    // Verificar quando a página fica visível
     const handleVisibilityChange = () => {
-      if (!document.hidden) {
-        checkConnection();
-      }
+      if (!document.hidden) checkConnection(false);
     };
+    const handleOnline = () => checkConnection(true);
 
-    // Verificar quando a conexão volta
-    const handleOnline = () => {
-      checkConnection();
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('online', handleOnline);
+    const unsubscribeResume = subscribeAppResume((reason) => {
+  checkConnection(reason === "online")
+})
 
     return () => {
       isMounted = false;
       clearInterval(checkInterval);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('online', handleOnline);
+      unsubscribeResume();
     };
   }, []);
 
-  // Função para forçar uma verificação manual
   const forceCheck = async () => {
-    setConnectionStatus(prev => ({ ...prev, isChecking: true }));
-    
+    lastCheckAtRef.current = Date.now();
+    setConnectionStatus((prev) => ({ ...prev, isChecking: true }));
+
     try {
       const result = await RoomService.testConnection();
       setConnectionStatus({
@@ -87,7 +82,7 @@ export const useConnectionStatus = () => {
       });
       return result;
     } catch (error) {
-      setConnectionStatus(prev => ({
+      setConnectionStatus((prev) => ({
         ...prev,
         isConnected: false,
         isChecking: false,
@@ -97,8 +92,5 @@ export const useConnectionStatus = () => {
     }
   };
 
-  return {
-    connectionStatus,
-    forceCheck
-  };
+  return { connectionStatus, forceCheck };
 };

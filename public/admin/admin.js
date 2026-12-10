@@ -59,6 +59,7 @@ let currentDetailRoomId = null
 let userMatchesCache = {}
 let currentEditingMatchesMap = {}
 let cachedAllUsers = []
+let hasLoadedAllUsers = false
 let cachedCharacterNames = []
 
 // ========== INIT ==========
@@ -137,7 +138,6 @@ async function loadCharacterList() {
     cachedCharacterNames = chars.map(function (c) {
       return c.name
     })
-
     ;["newMatchChar", "editMatchChar"].forEach(function (selId) {
       var sel = document.getElementById(selId)
       chars.forEach(function (c) {
@@ -176,9 +176,7 @@ async function getToken() {
 async function parseApiJson(res) {
   var contentType = res.headers.get("content-type") || ""
   if (!contentType.includes("application/json")) {
-    throw new Error(
-      "Rota /api indisponível neste servidor local. Rode com 'npm run dev' (Vite) ou teste publicado na Vercel."
-    )
+    throw new Error("Rota /api indisponível neste servidor local. Rode com 'npm run dev' (Vite) ou teste publicado na Vercel.")
   }
   var data = await res.json()
   if (!res.ok) throw new Error(data.error || "Erro ao processar requisição")
@@ -337,7 +335,10 @@ window.loadUsers = async function () {
     if (result.error) throw result.error
     var data = result.data
     var users = data.users || []
-    cachedAllUsers = users
+    if (!search && !bannedOnly && users.length >= (data.total || 0)) {
+      cachedAllUsers = users
+      hasLoadedAllUsers = true
+    }
     document.getElementById("userCount").textContent = data.total || 0
     var tbody = document.getElementById("usersTableBody")
     if (!users.length) {
@@ -446,6 +447,7 @@ window.createUser = async function (e) {
     document.getElementById("newUserName").value = ""
     document.getElementById("newUserEmail").value = ""
     document.getElementById("newUserPass").value = ""
+    hasLoadedAllUsers = false
     loadUsers()
   } catch (err) {
     showToast(err.message, "danger")
@@ -930,6 +932,7 @@ window.deleteUser = async function (id, name) {
     showToast('Conta "' + name + '" deletada.')
     if (currentDetailUserId === id) {
       closeUserDetail()
+      hasLoadedAllUsers = false
       loadUsers()
     } else loadUsers()
   } catch (e) {
@@ -1229,10 +1232,11 @@ window.deleteRoom = async function (id, name) {
 
 // ========== 4. GLOBAL MATCHES (Edição Completa e Vínculo de Contas) ==========
 async function ensureUsersAndCharsLoaded() {
-  if (cachedAllUsers.length === 0) {
+  if (!hasLoadedAllUsers) {
     var uRes = await supabase.rpc("admin_list_users", { p_search: null, p_banned_only: false, p_limit: 500 })
     if (!uRes.error && uRes.data?.users) {
       cachedAllUsers = uRes.data.users
+      hasLoadedAllUsers = true
     }
   }
 }

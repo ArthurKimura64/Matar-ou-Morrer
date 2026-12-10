@@ -1,4 +1,7 @@
 import React, { useState, useMemo } from "react"
+import BaseModal from "../../components/BaseModal"
+import CharacteristicCard from "./CharacteristicCard"
+import { sanitizeHtml } from "../../utils/sanitize"
 
 const DIFFICULTY_COLORS = {
   1: "#22c55e", // verde
@@ -17,6 +20,16 @@ const SORT_OPTIONS = [
   { type: "generation", order: "desc", labelKey: "UI.Sort.GenerationDesc", fallback: "Geração ↓" }
 ]
 
+const KIT_FIELDS = [
+  { field: "NumberOfUnlimitedAttacks", labelKey: "Characteristic.Attack.Short", fallback: "Ataques", color: "danger" },
+  { field: "NumberOfWeapons", labelKey: "Characteristic.Weapon.Short", fallback: "Armas", color: "danger" },
+  { field: "NumberOfPassives", labelKey: "Characteristic.Passive.Short", fallback: "Passivas", color: "success" },
+  { field: "NumberOfDevices", labelKey: "Characteristic.Device.Short", fallback: "Dispositivos", color: "info" },
+  { field: "NumberOfPowers", labelKey: "Characteristic.Power.Short", fallback: "Poderes", color: "primary" },
+  { field: "NumberOfSpecialAbilities", labelKey: "Characteristic.SpecialAbility.Short", fallback: "Especiais", color: "warning" },
+  { field: "NumberOfPassiveSpecialAbilities", labelKey: "Characteristic.PassiveSpecialAbility.Short", fallback: "Pass. Esp.", color: "warning" }
+]
+
 const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, players = [], currentPlayerId, currentPlayer }) => {
   const effectivePlayerId = currentPlayerId || currentPlayer?.id
   const actorDefinitions = useMemo(() => gameData?.ActorDefinitions || [], [gameData?.ActorDefinitions])
@@ -25,6 +38,7 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedDifficulty, setSelectedDifficulty] = useState(null) // null | 1 | 2 | 3
   const [selectedGeneration, setSelectedGeneration] = useState("all")
+  const [previewActor, setPreviewActor] = useState(null)
 
   const currentSort = SORT_OPTIONS[sortIndex]
   const isSortedByGeneration = currentSort.type === "generation"
@@ -40,7 +54,10 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
     const matchesActor = (player) => {
       const pActorId = player.actor_id ?? player.character?.actor?.ID ?? player.character?.ID
       const pCharName = String(player.character_name ?? "").trim()
-      return (pActorId !== undefined && pActorId !== null && String(pActorId) === String(actorId)) || (pCharName !== "" && pCharName === actorName)
+      return (
+        (pActorId !== undefined && pActorId !== null && String(pActorId) === String(actorId)) ||
+        (pCharName !== "" && pCharName === actorName)
+      )
     }
 
     const otherPlayersReady = players.filter(
@@ -56,7 +73,11 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
     }
 
     const otherPlayersCreating = players.filter(
-      (player) => player.id !== effectivePlayerId && player.is_connected !== false && player.status === "creating" && matchesActor(player)
+      (player) =>
+        player.id !== effectivePlayerId &&
+        player.is_connected !== false &&
+        player.status === "creating" &&
+        matchesActor(player)
     )
 
     if (otherPlayersCreating.length > 0) {
@@ -101,7 +122,6 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
         comparison = (a.Generation || 1) - (b.Generation || 1)
       }
 
-      // Desempate por nome quando dificuldade ou geração forem iguais
       if (comparison === 0 && type !== "name") {
         return getName(a).localeCompare(getName(b))
       }
@@ -133,19 +153,19 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
     const diffTooltip = `${localization["Difficulty.Label"] || "Dificuldade"}: ${diffLabel}`
 
     return (
-      <div key={actor.ID} className="position-relative">
+      <div key={actor.ID} className="btn-group my-1 mx-2" role="group" aria-label={characterName}>
         <button
           type="button"
-          className={`btn ${status.disabled ? "btn-secondary" : "btn-outline-light"} text-center col-auto my-1 mx-2`}
+          className={`btn ${status.disabled ? "btn-secondary" : "btn-outline-light"} text-center`}
           onClick={() => !status.disabled && onCharacterSelect(actor)}
           disabled={status.disabled}
           style={{ borderLeft: `3px solid ${diffColor}` }}
           title={
-            status.status === "creating" ?
-              `${status.playerName} ${localization["UI.CharacterSelection.TakenByPlayer"] || "está montando este personagem"}`
-            : status.status === "taken" ?
-              `${status.playerName} ${localization["UI.CharacterSelection.AlreadyCreated"] || "já escolheu este personagem"}`
-            : `${localization["UI.CharacterSelection.ClickToCreate"] || "Clique para montar"} ${characterName}\n${diffTooltip}`
+            status.status === "creating"
+              ? `${status.playerName} ${localization["UI.CharacterSelection.TakenByPlayer"] || "está montando este personagem"}`
+              : status.status === "taken"
+              ? `${status.playerName} ${localization["UI.CharacterSelection.AlreadyCreated"] || "já escolheu este personagem"}`
+              : `${localization["UI.CharacterSelection.ClickToCreate"] || "Clique para montar"} ${characterName}\n${diffTooltip}`
           }
         >
           {status.status === "creating" && (
@@ -160,11 +180,36 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
           )}
           {characterName}
         </button>
+
+        <button
+          type="button"
+          className="btn btn-outline-secondary px-2"
+          onClick={() => setPreviewActor(actor)}
+          title={`Pré-visualizar ${characterName}`}
+          aria-label={`Pré-visualizar ${characterName}`}
+        >
+          <span aria-hidden="true">👁️</span>
+        </button>
       </div>
     )
   }
 
   const sortedGenerations = currentSort.order === "asc" ? generations : [...generations].reverse()
+
+  const previewStatus = previewActor ? getCharacterStatus(previewActor.ID) : null
+  const previewName = previewActor ? localization[`Character.Name.${previewActor.ID}`] || previewActor.ID : ""
+  const previewTitle = previewActor ? localization[`Character.Title.${previewActor.ID}`] || "" : ""
+  const previewDesc = previewActor ? localization[`Character.Description.${previewActor.ID}`] || "" : ""
+  const previewDiff = previewActor?.Difficulty || 2
+  const previewDiffLabel = localization[`Difficulty.${previewDiff}`] || ""
+  const previewGenLabel = previewActor ? localization[`Generation.${previewActor.Generation || 1}`] || `Geração ${previewActor.Generation || 1}` : ""
+  const previewKitItems = previewActor
+    ? KIT_FIELDS.map((item) => ({
+        ...item,
+        count: Number(previewActor[item.field]) || 0,
+        label: localization[item.labelKey] || item.fallback
+      })).filter((item) => item.count > 0)
+    : []
 
   return (
     <section aria-label="Seleção de personagem">
@@ -207,6 +252,7 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
               </option>
             ))}
           </select>
+
           <label htmlFor="character-sort-select" className="visually-hidden">
             {localization["UI.CharacterSelection.SortOptions"] || "Ordenação"}
           </label>
@@ -230,14 +276,13 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
           </select>
         </div>
       </header>
+
       <div className="d-flex justify-content-center align-items-center gap-2 flex-wrap mb-3" role="group" aria-label="Filtrar por dificuldade">
         {[1, 2, 3].map((level) => {
           const isActive = selectedDifficulty === level
           const label =
             localization[`Difficulty.${level}`] ||
-            (level === 1 ? "Fácil"
-            : level === 2 ? "Médio"
-            : "Difícil")
+            (level === 1 ? "Fácil" : level === 2 ? "Médio" : "Difícil")
 
           return (
             <button
@@ -283,10 +328,15 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
           </button>
         )}
       </div>
+
       <div id="characterSelection">
-        {sortedActors.length === 0 ?
-          <div className="text-center text-muted py-4 small">Nenhum personagem encontrado para "{searchQuery}".</div>
-        : isSortedByGeneration && groupedByGeneration ?
+        {sortedActors.length === 0 ? (
+          <div className="text-center text-muted py-4 small">
+            {searchQuery
+              ? `Nenhum personagem encontrado para "${searchQuery}".`
+              : "Nenhum personagem encontrado para os filtros aplicados."}
+          </div>
+        ) : isSortedByGeneration && groupedByGeneration ? (
           sortedGenerations.map((gen) => {
             const actors = groupedByGeneration[gen]
             if (!actors || actors.length === 0) return null
@@ -305,8 +355,76 @@ const CharacterSelection = ({ gameData, localization = {}, onCharacterSelect, pl
               </section>
             )
           })
-        : <div className="d-flex flex-wrap justify-content-center">{sortedActors.map(renderCharacterButton)}</div>}
+        ) : (
+          <div className="d-flex flex-wrap justify-content-center">{sortedActors.map(renderCharacterButton)}</div>
+        )}
       </div>
+
+      {/* Modal de Pré-visualização (Opção B — não trava o personagem na sala) */}
+      <BaseModal
+        show={Boolean(previewActor)}
+        onClose={() => setPreviewActor(null)}
+        title={previewTitle ? `${previewName} — ${previewTitle}` : previewName}
+        subtitle={`${previewGenLabel} • ${localization["Difficulty.Label"] || "Dificuldade"}: ${previewDiffLabel}`}
+        borderVariant="info"
+        size="lg"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary btn-sm px-3" onClick={() => setPreviewActor(null)}>
+              Fechar
+            </button>
+            {previewStatus?.disabled ? (
+              <span className="badge bg-secondary py-2 px-3">
+                {previewStatus.status === "creating" ? "⚒️" : "🔒"} Em uso por {previewStatus.playerName}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-success btn-sm fw-bold px-4"
+                onClick={() => {
+                  const chosen = previewActor
+                  setPreviewActor(null)
+                  if (chosen) onCharacterSelect(chosen)
+                }}
+              >
+                ⚔️ Montar Personagem
+              </button>
+            )}
+          </>
+        }
+      >
+        {previewActor && (
+          <div className="d-flex flex-column gap-3">
+            {previewDesc && (
+              <div
+                className="small text-light text-center px-2"
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(previewDesc) }}
+              />
+            )}
+
+            {previewKitItems.length > 0 && (
+              <section aria-label="Composição da ficha">
+                <div className="d-flex flex-wrap justify-content-center gap-2">
+                  {previewKitItems.map((item) => (
+                    <span key={item.field} className={`badge bg-dark border border-${item.color} text-light`}>
+                      {item.count} {item.label}
+                    </span>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <div className="row justify-content-center m-0">
+              <CharacteristicCard
+                actor={previewActor}
+                localization={localization}
+                deathCount={0}
+                showReivolk={true}
+              />
+            </div>
+          </div>
+        )}
+      </BaseModal>
     </section>
   )
 }

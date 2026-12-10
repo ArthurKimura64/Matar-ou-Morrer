@@ -1,23 +1,37 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { RoomService } from '../../services/roomService';
-import { CombatService } from '../../services/combatService';
-import { useToast } from '../../hooks/useToast';
-import { useRoomSync } from '../../hooks/useRoomSync';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
-import {
-  serializeSelections,
-  hydrateSelections,
-  buildPublicCharacteristicsSummary
-} from '../../utils/playerStateCodec';
-import CharacterSelection from '../character/CharacterSelection';
-import CharacterBuilder from '../character/CharacterBuilder';
-import CharacterSheet from '../character/CharacterSheet';
-import PlayersSidebar from './PlayersSidebar';
-import TableCards from './TableCards';
-import MatchBar from './MatchBar';
-import CombatPanel from '../combat/CombatPanel';
-import ConfirmModal from '../../components/ConfirmModal';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BaseModal from '../../components/BaseModal';
+import ConfirmModal from '../../components/ConfirmModal';
+import ViewLoader from '../../components/ViewLoader';
+import { RoomProvider } from '../../context/RoomContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { useRoomSync } from '../../hooks/useRoomSync';
+import { useToast } from '../../hooks/useToast';
+import {
+  createRoomActivityEntry,
+  EMPTY_COMBAT_SNAPSHOT,
+  getTurnState,
+  MAX_ROOM_ACTIVITY_ENTRIES,
+  rollDice
+} from '../../rules';
+import { CombatService } from '../../services/combatService';
+import { RoomService } from '../../services/roomService';
+import {
+  buildPublicCharacteristicsSummary,
+  hydrateSelections,
+  serializeSelections
+} from '../../utils/playerStateCodec';
+import CharacterBuilder from '../character/CharacterBuilder';
+import CharacterSelection from '../character/CharacterSelection';
+import CharacterSheet from '../character/CharacterSheet';
+import CombatPanel from '../combat/CombatPanel';
+import MatchBar from './MatchBar';
+import PlayersSidebar from './PlayersSidebar';
+import RoomActivitySidebar from './RoomActivitySidebar';
+import TableCards from './TableCards';
+import TurnTrackerBar from './TurnTrackerBar';
+import './RoomHud.css';
+
+const RoomMapView = lazy(() => import('../map/RoomMapView'));
 
 const RoomView = ({
   room,
@@ -32,8 +46,12 @@ const RoomView = ({
   onStateChange = null,
   backInterceptRef = null
 }) => {
+  const roomId = room?.id;
+  const currentPlayerId = currentPlayer?.id;
   const normalizedInitialView =
     initialInternalView === 'lobby' ? 'selection' : initialInternalView || 'selection';
+
+  const { showToast } = useToast();
 
   const [internalView, setInternalView] = useState(normalizedInitialView);
   const [selectedActor, setSelectedActor] = useState(initialActor || null);
@@ -54,21 +72,202 @@ const RoomView = ({
   const [masterElimLoading, setMasterElimLoading] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const [preselectedAttack, setPreselectedAttack] = useState(null);
+  const [activeMainTab, setActiveMainTab] = useState('character'); // 'character' | 'map'
+  const [hasOpenedMap, setHasOpenedMap] = useState(false);
+  const [combatSnapshot, setCombatSnapshot] = useState(EMPTY_COMBAT_SNAPSHOT);
 
-  const { showToast } = useToast();
+  const [roomActivities, setRoomActivities] = useState([]);
+  const [unreadActivityCount, setUnreadActivityCount] = useState(0);
+  const [lastTableRoll, setLastTableRoll] = useState(null);
+
+  const openSidebarRef = useRef(openSidebar);
+  openSidebarRef.current = openSidebar;
   const onStateChangeRef = useRef(onStateChange);
   const hasRestoredInitialSheetRef = useRef(false);
+  const prevCombatActiveRef = useRef(false);
 
   useEffect(() => {
     onStateChangeRef.current = onStateChange;
   }, [onStateChange]);
 
-  const roomId = room?.id;
-  const currentPlayerId = currentPlayer?.id;
+  // Sincronização em tempo real da sala
+  const {
+    players,
+    roomData,
+    currentPlayerData,
+    isAlive,
+    isInMatch,
+    matchStatus,
+    roomRealtime,
+    loadRoomData,
+    applyLocalPlayerPatch,
+    applyLocalRoomPatch,
+    broadcastRoomSync,
+    clearFieldLocks,
+    setSyncPaused
+  } = useRoomSync({
+    room,
+    currentPlayer,
+    onLeaveRoom,
+    showToast,
+    localization
+  });
+
+  const turnState = useMemo(
+    () => getTurnState({ roomData, players, currentPlayerId }),
+    [roomData, players, currentPlayerId]
+  );
+  const isRoomMaster = Boolean(currentPlayerId && roomData?.master_player_id === currentPlayerId);
+  const connectedPlayersCount = useMemo(
+    () => players.filter((p) => p.is_connected !== false).length,
+    [players]
+  );
+
+  const handleSelectMainTab = useCallback((tab) => {
+    if (tab === 'map') setHasOpenedMap(true);
+    setActiveMainTab(tab);
+  }, []);
+
+  const pushRoomActivity = useCallback(
+    (entryData, { broadcast = true } = {}) => {
+      const entry = entryData?.id ? entryData : createRoomActivityEntry(entryData);
+
+      setRoomActivities((prev) => {
+        if (prev.some((item) => item.id === entry.id)) return prev;
+        return [entry, ...prev].slice(0, MAX_ROOM_ACTIVITY_ENTRIES);
+      });
+
+      if (openSidebarRef.current !== 'activity') {
+        setUnreadActivityCount((prev) => prev + 1);
+      }
+
+      if (broadcast) {
+        roomRealtime?.sendActivityBroadcast?.(entry);
+      }
+    },
+    [roomRealtime]
+  );
+
+  const handleRollTableDice = useCallback(
+    ({ sides, count = 1, label = '' }) => {
+      const result = rollDice({ sides, count });
+      const enriched = { ...result, label };
+      setLastTableRoll(enriched);
+
+      const rollsDetail =
+        result.count > 1
+          ? `Dados: [${result.rolls.join(', ')}] • Soma: ${result.total}`
+          : result.isCriticalMax
+            ? `Resultado máximo em ${result.notation}!`
+            : result.isCriticalMin
+              ? `Resultado mínimo em ${result.notation}.`
+              : `Dado: ${result.notation}`;
+
+      const labelPrefix = label ? `${label} (${result.notation})` : result.notation;
+
+      pushRoomActivity({
+        category: 'dice',
+        icon: '🎲',
+        actorId: currentPlayerData?.id || currentPlayerId,
+        actorName: currentPlayerData?.name || currentPlayer?.name || 'Jogador',
+        title: `rolou ${labelPrefix}: ${result.total}`,
+        detail: rollsDetail
+      });
+
+      showToast?.(`🎲 ${labelPrefix}: ${result.total}`, 'info');
+      return enriched;
+    },
+    [
+      currentPlayerData?.id,
+      currentPlayerData?.name,
+      currentPlayerId,
+      currentPlayer?.name,
+      pushRoomActivity,
+      showToast
+    ]
+  );
+
+  const handleRollTerrain = useCallback(
+    ({ terrainLabel, sides, count = 1 }) => {
+      handleRollTableDice({
+        sides,
+        count,
+        label: `Terreno — ${terrainLabel}`
+      });
+    },
+    [handleRollTableDice]
+  );
+
+  const handleAbilityUsed = useCallback(
+    ({ itemLabel, forced }) => {
+      if (!forced) return;
+      const actorName = currentPlayerData?.name || currentPlayer?.name || 'Jogador';
+      pushRoomActivity({
+        category: 'table',
+        icon: '⚠️',
+        actorId: currentPlayerData?.id || currentPlayerId,
+        actorName,
+        title: `usou "${itemLabel}" fora da janela P/A/D`,
+        detail: 'Uso forçado confirmado pelo jogador.'
+      });
+    },
+    [currentPlayerData?.id, currentPlayerData?.name, currentPlayerId, currentPlayer?.name, pushRoomActivity]
+  );
+
+  // Escuta eventos remotos da sala (rolagens, turnos, combates e uso forçado)
+  useEffect(() => {
+    const unsubscribe = roomRealtime?.subscribeActivity?.((entry) => {
+      pushRoomActivity(entry, { broadcast: false });
+      if (entry.category === 'dice') {
+        showToast?.(`🎲 ${entry.actorName} ${entry.title}`, 'info');
+      }
+    });
+    return () => unsubscribe?.();
+  }, [roomRealtime, pushRoomActivity, showToast]);
+
+  // Zera contador de não lidos ao abrir a 4ª barra lateral
+  useEffect(() => {
+    if (openSidebar === 'activity') {
+      setUnreadActivityCount(0);
+    }
+  }, [openSidebar]);
+
+  // Registra início e fim de combate no histórico local
+  useEffect(() => {
+    const wasActive = prevCombatActiveRef.current;
+    const isNowActive = Boolean(combatSnapshot?.hasActiveCombat);
+    prevCombatActiveRef.current = isNowActive;
+
+    if (!wasActive && isNowActive) {
+      pushRoomActivity(
+        {
+          category: 'combat',
+          icon: '⚔️',
+          actorName: 'Combate',
+          title: 'iniciado na sala',
+          detail: 'Abra o painel de Combate para acompanhar as rolagens.'
+        },
+        { broadcast: false }
+      );
+    } else if (wasActive && !isNowActive) {
+      pushRoomActivity(
+        {
+          category: 'combat',
+          icon: '🏁',
+          actorName: 'Combate',
+          title: 'encerrado'
+        },
+        { broadcast: false }
+      );
+    }
+  }, [combatSnapshot?.hasActiveCombat, pushRoomActivity]);
 
   const closeSimpleSidebar = useCallback(() => setOpenSidebar(null), []);
   useEscapeKey(
-    (openSidebar === 'players' || openSidebar === 'table') && !playerToKick && !playerToEliminate && !showLeaveConfirm,
+    (openSidebar === 'players' || openSidebar === 'table' || openSidebar === 'activity') &&
+      !playerToKick &&
+      !playerToEliminate &&
+      !showLeaveConfirm,
     closeSimpleSidebar
   );
 
@@ -91,6 +290,10 @@ const RoomView = ({
         setOpenSidebar(null);
         return true;
       }
+      if (activeMainTab === 'map') {
+        setActiveMainTab('character');
+        return true;
+      }
       return false;
     };
     return () => {
@@ -102,34 +305,9 @@ const RoomView = ({
     playerToKick,
     playerToEliminate,
     masterElimLoading,
-    showLeaveConfirm
+    showLeaveConfirm,
+    activeMainTab
   ]);
-
-  const {
-    players,
-    roomData,
-    currentPlayerData,
-    isAlive,
-    isInMatch,
-    matchStatus,
-    loadRoomData,
-    applyLocalPlayerPatch,
-    applyLocalRoomPatch,
-    broadcastRoomSync,
-    clearFieldLocks,
-    setSyncPaused
-  } = useRoomSync({
-    room,
-    currentPlayer,
-    onLeaveRoom,
-    showToast,
-    localization
-  });
-
-  const connectedPlayersCount = useMemo(
-    () => players.filter((p) => p.is_connected !== false).length,
-    [players]
-  );
 
   const handlePrivateStatePatch = useCallback((patch) => {
     if (!patch) return;
@@ -247,6 +425,10 @@ const RoomView = ({
     setOpenSidebar((prev) => (prev === 'combat' ? null : 'combat'));
   }, []);
 
+  const handleToggleActivity = useCallback(() => {
+    setOpenSidebar((prev) => (prev === 'activity' ? null : 'activity'));
+  }, []);
+
   const handleQuickAttack = useCallback((item) => {
     if (!item?.ID) return;
     setPreselectedAttack({ id: item.ID, ts: Date.now() });
@@ -346,19 +528,31 @@ const RoomView = ({
       const publicSummary = buildPublicCharacteristicsSummary({
         actor: selectedActor,
         selections
-      });
+      })
+
+      const initialCounters = {
+        vida: 20,
+        vida_max: 20,
+        esquiva: 0,
+        esquiva_max: selectedActor.DodgePoints || 0,
+        oport: 0,
+        oport_max: selectedActor.OportunityAttacks || 0,
+        item: 0,
+        item_max: selectedActor.ExplorationItens || 0
+      }
 
       const publicPatch = {
-        status: 'ready',
+        status: "ready",
         actor_id: selectedActor.ID,
         character_name: characterName,
         defense_dice_count: selectedActor.defenseDices ?? 0,
+        counters: initialCounters,
         characteristics: publicSummary,
         character: null,
         selections: {},
         used_items: [],
         unlocked_items: []
-      };
+      }
 
       applyLocalPlayerPatch(publicPatch);
       const [pubRes, privRes] = await Promise.all([
@@ -451,7 +645,6 @@ const RoomView = ({
       }
       await RoomService.flushPlayerUpdates(currentPlayerId);
 
-      // Se o jogador faz parte da partida atual, apenas desconecta para preservar histórico e abates
       const preserveForMatch = matchStatus === 'in_progress' && isInMatch;
 
       await RoomService.leaveRoom(currentPlayerId, { preserveForMatch });
@@ -480,15 +673,7 @@ const RoomView = ({
     } catch (error) {
       console.error('Erro ao expulsar jogador:', error);
     }
-  }, [
-    playerToKick,
-    roomId,
-    currentPlayerId,
-    localization,
-    showToast,
-    loadRoomData,
-    broadcastRoomSync
-  ]);
+  }, [playerToKick, roomId, currentPlayerId, localization, showToast, loadRoomData, broadcastRoomSync]);
 
   const handleConfirmMasterEliminate = useCallback(async () => {
     if (!playerToEliminate || masterElimLoading) return;
@@ -573,253 +758,328 @@ const RoomView = ({
       });
   };
 
-  // Só bloqueia confirmar um novo personagem se o jogador estiver VIVO na partida atual
   const canConfirmCharacter = !(matchStatus === 'in_progress' && isInMatch && isAlive);
 
+  const hudStatusClass =
+    matchStatus === 'in_progress'
+      ? turnState.isMyTurn
+        ? 'border-success is-my-turn'
+        : 'border-danger'
+      : 'border-light';
+
+  const roomStaticValue = useMemo(
+    () => ({
+      roomId,
+      currentPlayerId,
+      gameData,
+      localization,
+      roomRealtime,
+      showToast
+    }),
+    [roomId, currentPlayerId, gameData, localization, roomRealtime, showToast]
+  );
+
+  const roomLiveValue = useMemo(
+    () => ({
+      roomData,
+      players,
+      currentPlayerData,
+      isAlive,
+      isInMatch,
+      isMaster: isRoomMaster,
+      matchStatus,
+      combatSnapshot
+    }),
+    [roomData, players, currentPlayerData, isAlive, isInMatch, isRoomMaster, matchStatus, combatSnapshot]
+  );
+
+  const handleOpenMasterEliminate = useCallback((target) => {
+    setMasterElimKillerId('');
+    setPlayerToEliminate(target);
+  }, []);
+
   return (
-    <div className="container py-3 room-view-container">
-      {/* Cabeçalho da Sala */}
-      <header className="card bg-dark border-light mb-3">
-        <div className="card-body py-2 px-3 d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
-          <div className="text-start">
-            <h5 className="text-white fw-bold mb-0" style={{ lineHeight: 1.25 }}>
-              {roomData?.name || room?.name}
-            </h5>
-            <small className="text-muted">
-              {localization['UI.Room.Master'] || 'Anfitrião'}{' '}
-              {roomData?.master_name || room?.master_name} |{' '}
-              {localization['UI.Room.Players'] || 'Jogadores'} {connectedPlayersCount}
-            </small>
+    <RoomProvider staticValue={roomStaticValue} liveValue={roomLiveValue}>
+      <div className="container py-3 room-view-container">
+        {/* HUD Unificado da Sala (Identidade + Partida + Turnos) */}
+        <header className={`card bg-dark room-hud mb-3 ${hudStatusClass}`}>
+          <div className="room-hud-row d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
+            <div className="text-start">
+              <h1 className="h5 text-white fw-bold mb-0" style={{ lineHeight: 1.25 }}>
+                {roomData?.name || room?.name}
+              </h1>
+              <small className="text-muted">
+                {localization['UI.Room.Master'] || 'Anfitrião'}: {roomData?.master_name || room?.master_name}{' '}
+                • {localization['UI.Room.Players'] || 'Jogadores'}: {connectedPlayersCount}
+              </small>
+            </div>
+
+            <nav className="d-flex align-items-center gap-2 ms-auto flex-wrap" aria-label="Ações da sala">
+              <button
+                type="button"
+                onClick={handleCopyRoomId}
+                className="btn btn-outline-light btn-sm fw-bold px-3"
+                style={{ borderWidth: '1.5px' }}
+                title={localization['UI.Room.CopyRoomId'] || 'Clique para copiar o código da sala'}
+              >
+                {copiedCode ? '✅' : '📋'} {roomId}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyInviteLink}
+                className="btn btn-outline-info btn-sm fw-bold px-3"
+                title="Copiar link direto para entrar nesta sala"
+              >
+                {copiedLink ? '✅ Link' : '🔗 Convidar'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLeaveConfirm(true)}
+                className="btn btn-outline-danger btn-sm px-3"
+              >
+                {localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}
+              </button>
+            </nav>
           </div>
 
-          <div className="d-flex align-items-center gap-2 ms-auto">
-            <button
-              type="button"
-              onClick={handleCopyRoomId}
-              className="btn btn-outline-light btn-sm fw-bold px-3"
-              style={{ borderWidth: '1.5px' }}
-              title={localization['UI.Room.CopyRoomId'] || 'Clique para copiar o código da sala'}
-            >
-              {copiedCode ? '✅' : '📋'} {roomId}
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyInviteLink}
-              className="btn btn-outline-info btn-sm fw-bold px-3"
-              title="Copiar link direto para entrar nesta sala"
-            >
-              {copiedLink ? '✅ Link' : '🔗 Convidar'}
-            </button>
+          <MatchBar onMatchUpdate={handleMatchSync} />
 
-            <button
-              type="button"
-              onClick={() => setShowLeaveConfirm(true)}
-              className="btn btn-outline-danger btn-sm px-3"
-            >
-              {localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}
-            </button>
-          </div>
-        </div>
-      </header>
+          <TurnTrackerBar
+            onTurnUpdated={(turnPatch) => {
+              applyLocalRoomPatch(turnPatch, { fullSync: false });
+              const nextPlayer = players.find((p) => p.id === turnPatch.current_turn_player_id);
+              if (nextPlayer) {
+                pushRoomActivity({
+                  category: 'table',
+                  icon: '🎯',
+                  actorName: 'Turno',
+                  title: `Rodada ${turnPatch.turn_number} — vez de ${nextPlayer.name}`
+                });
+              }
+            }}
+          />
+        </header>
 
-      {/* Barra de Controle de Partida */}
-      <MatchBar
-        room={roomData}
-        roomId={roomId}
-        currentPlayer={currentPlayerData}
-        players={players}
-        matchStatus={matchStatus}
-        isAlive={isAlive}
-        isInMatch={isInMatch}
-        onMatchUpdate={handleMatchSync}
-        localization={localization}
-      />
+        {/* Abas Principais da Sala: Personagem | Mapa */}
+        <nav className="d-flex justify-content-center gap-2 mb-3" aria-label="Navegação principal da sala">
+          <button
+            type="button"
+            className={`btn btn-sm px-4 fw-bold ${
+              activeMainTab === 'character' ? 'btn-primary' : 'btn-outline-secondary'
+            }`}
+            onClick={() => handleSelectMainTab('character')}
+            aria-pressed={activeMainTab === 'character'}
+          >
+            🎭 {internalView === 'sheet' ? 'Minha Ficha' : 'Personagem'}
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm px-4 fw-bold ${
+              activeMainTab === 'map' ? 'btn-primary' : 'btn-outline-secondary'
+            }`}
+            onClick={() => handleSelectMainTab('map')}
+            aria-pressed={activeMainTab === 'map'}
+          >
+            🗺️ Mapa
+          </button>
+        </nav>
 
-      {/* Área Principal do Jogo */}
-      <section className="row justify-content-center" aria-label="Área da sala">
-        <div className="col-12">
-          {internalView === 'selection' && gameData && (
-            <CharacterSelection
-              gameData={gameData}
-              players={players}
-              currentPlayerId={currentPlayerId}
-              currentPlayer={currentPlayerData}
-              localization={localization}
-              onCharacterSelect={handleActorSelect}
-            />
-          )}
-
-          {internalView === 'building' && selectedActor && (
-            <CharacterBuilder
-              key={selectedActor.ID}
-              actor={selectedActor}
-              gameData={gameData}
-              localization={localization}
-              initialSelections={characterSelections}
-              onDraftChange={handleDraftChange}
-              onCharacterCreate={handleCharacterCreate}
-              onBack={handleBackToSelection}
-              matchStatus={matchStatus}
-              canConfirmCharacter={canConfirmCharacter}
-            />
-          )}
-
-          {internalView === 'sheet' && selectedActor && characterSelections && (
-            <CharacterSheet
-              actor={selectedActor}
-              selections={characterSelections}
-              gameData={gameData}
-              localization={localization}
-              onReset={handleBackToLobby}
-              onPlayerPatch={applyLocalPlayerPatch}
-              onPrivateStatePatch={handlePrivateStatePatch}
-              currentPlayer={effectiveCurrentPlayer}
-              players={players}
-              matchStatus={matchStatus}
-              isAlive={isAlive}
-              isInMatch={isInMatch}
-              currentMode={characterMode}
-              onChangeMode={setCharacterMode}
-              onQuickAttack={handleQuickAttack}
-              matchStartedAt={roomData?.match_started_at}
-            />
-          )}
-        </div>
-      </section>
-
-      {/* 1. Gaveta Lateral: Cartas na Mesa (👁️) */}
-      <TableCards
-        players={players}
-        currentPlayerId={currentPlayerId}
-        onHideCard={handleHideTableCard}
-        gameData={gameData}
-        localization={localization}
-        isOpen={openSidebar === 'table'}
-        onToggle={handleToggleTableCards}
-      />
-
-      {/* 2. Gaveta Lateral: Painel de Combate (⚔️) */}
-      <CombatPanel
-        currentPlayer={effectiveCurrentPlayer}
-        currentPlayerData={effectiveCurrentPlayer}
-        players={players}
-        roomId={roomId}
-        localization={localization}
-        isOpen={openSidebar === 'combat'}
-        onToggle={handleToggleCombat}
-        matchStatus={matchStatus}
-        combatMode={characterMode}
-        onChangeCombatMode={setCharacterMode}
-        preselectedAttack={preselectedAttack}
-        onConsumePreselectedAttack={handleConsumePreselectedAttack}
-      />
-
-      {/* 3. Gaveta Lateral: Jogadores Conectados (👥) */}
-      <PlayersSidebar
-        players={players}
-        currentPlayer={currentPlayerData}
-        localization={localization}
-        gameData={gameData}
-        room={roomData}
-        onKickPlayer={setPlayerToKick}
-        onEliminatePlayer={(target) => {
-          setMasterElimKillerId('');
-          setPlayerToEliminate(target);
-        }}
-        isOpen={openSidebar === 'players'}
-        onToggle={handleTogglePlayers}
-        matchStatus={matchStatus}
-      />
-
-      <ConfirmModal
-        show={Boolean(playerToKick)}
-        title={`👢 ${localization['UI.Room.KickPlayer'] || 'Expulsar jogador'}`}
-        message={
-          playerToKick
-            ? `Tem certeza que deseja expulsar ${playerToKick.name} da sala?`
-            : ''
-        }
-        confirmLabel={localization['UI.Room.KickPlayer'] || 'Expulsar'}
-        cancelLabel={localization['UI.Common.Cancel'] || 'Cancelar'}
-        confirmVariant="danger"
-        onConfirm={handleConfirmKickPlayer}
-        onCancel={() => setPlayerToKick(null)}
-      />
-
-      <ConfirmModal
-        show={showLeaveConfirm}
-        title={`🚪 ${localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}`}
-        message={
-          matchStatus === 'in_progress' && isInMatch && isAlive
-            ? 'Há uma partida em andamento. Tem certeza que deseja sair da sala agora?'
-            : 'Tem certeza que deseja sair desta sala?'
-        }
-        confirmLabel={localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}
-        cancelLabel={localization['UI.Common.Cancel'] || 'Cancelar'}
-        confirmVariant="danger"
-        onConfirm={() => {
-          setShowLeaveConfirm(false);
-          handleLeaveRoom();
-        }}
-        onCancel={() => setShowLeaveConfirm(false)}
-      />
-      <BaseModal
-        show={Boolean(playerToEliminate)}
-        onClose={() => !masterElimLoading && setPlayerToEliminate(null)}
-        title="☠️ Eliminar Jogador da Partida"
-        subtitle={
-          playerToEliminate
-            ? `Marcar ${playerToEliminate.name} como eliminado (ação de Anfitrião)`
-            : ''
-        }
-        borderVariant="warning"
-        maxWidth="460px"
-        disableClose={masterElimLoading}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm px-3"
-              disabled={masterElimLoading}
-              onClick={() => setPlayerToEliminate(null)}
-            >
-              {localization['UI.Common.Cancel'] || 'Cancelar'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger btn-sm fw-bold px-3"
-              disabled={masterElimLoading}
-              onClick={handleConfirmMasterEliminate}
-            >
-              {masterElimLoading ? '⏳ Eliminando...' : '☠️ Confirmar Eliminação'}
-            </button>
-          </>
-        }
-      >
-        <p className="text-light small mb-3">
-          Use esta opção caso <strong>{playerToEliminate?.name}</strong> tenha perdido conexão ou saído da sala sem declarar eliminação.
-        </p>
-        <label htmlFor="master-elim-killer" className="form-label text-light small">
-          Quem eliminou este jogador? (opcional)
-        </label>
-        <select
-          id="master-elim-killer"
-          className="form-select form-select-sm"
-          value={masterElimKillerId}
-          disabled={masterElimLoading}
-          onChange={(e) => setMasterElimKillerId(e.target.value)}
+        {/* Área Principal: Personagem / Ficha */}
+        <section
+          className={`row justify-content-center ${activeMainTab === 'character' ? '' : 'd-none'}`}
+          aria-label="Área da sala"
         >
-          <option value="">🚫 Ninguém / Desconexão</option>
-          {players
-            .filter((p) => p.in_match === true && p.id !== playerToEliminate?.id)
-            .map((p) => (
-              <option key={p.id} value={p.id}>
-                ⚔️ {p.name} {p.match_character_name || p.character_name ? `(${p.match_character_name || p.character_name})` : ''}
-              </option>
-            ))}
-        </select>
-      </BaseModal>
-    </div>
+          <div className="col-12">
+            {internalView === 'selection' && gameData && (
+              <CharacterSelection
+                gameData={gameData}
+                players={players}
+                currentPlayerId={currentPlayerId}
+                currentPlayer={currentPlayerData}
+                localization={localization}
+                onCharacterSelect={handleActorSelect}
+              />
+            )}
+
+            {internalView === 'building' && selectedActor && (
+              <CharacterBuilder
+                key={selectedActor.ID}
+                actor={selectedActor}
+                gameData={gameData}
+                localization={localization}
+                initialSelections={characterSelections}
+                onDraftChange={handleDraftChange}
+                onCharacterCreate={handleCharacterCreate}
+                onBack={handleBackToSelection}
+                matchStatus={matchStatus}
+                canConfirmCharacter={canConfirmCharacter}
+              />
+            )}
+
+            {internalView === 'sheet' && selectedActor && characterSelections && (
+              <CharacterSheet
+                actor={selectedActor}
+                selections={characterSelections}
+                gameData={gameData}
+                localization={localization}
+                onReset={handleBackToLobby}
+                onPlayerPatch={applyLocalPlayerPatch}
+                onPrivateStatePatch={handlePrivateStatePatch}
+                currentPlayer={effectiveCurrentPlayer}
+                players={players}
+                matchStatus={matchStatus}
+                isAlive={isAlive}
+                isInMatch={isInMatch}
+                currentMode={characterMode}
+                onChangeMode={setCharacterMode}
+                onQuickAttack={handleQuickAttack}
+                matchStartedAt={roomData?.match_started_at}
+                isMyTurn={turnState.isMyTurn}
+                combatSnapshot={combatSnapshot}
+                onRollTerrain={handleRollTerrain}
+                onAbilityUsed={handleAbilityUsed}
+              />
+            )}
+          </div>
+        </section>
+
+        {/* Área Principal: Mapa Interativo */}
+        {hasOpenedMap && (
+          <section className={activeMainTab === 'map' ? '' : 'd-none'} aria-label="Mapa da sala">
+            <Suspense fallback={<ViewLoader label="Carregando mapa..." />}>
+              <RoomMapView isActive={activeMainTab === 'map'} />
+            </Suspense>
+          </section>
+        )}
+
+        {/* 1. Gaveta Lateral: Cartas na Mesa (👁️) */}
+        <TableCards
+          onHideCard={handleHideTableCard}
+          isOpen={openSidebar === 'table'}
+          onToggle={handleToggleTableCards}
+        />
+
+        {/* 2. Gaveta Lateral: Painel de Combate (⚔️) */}
+        <CombatPanel
+          currentPlayer={effectiveCurrentPlayer}
+          currentPlayerData={effectiveCurrentPlayer}
+          isOpen={openSidebar === 'combat'}
+          onToggle={handleToggleCombat}
+          combatMode={characterMode}
+          onChangeCombatMode={setCharacterMode}
+          preselectedAttack={preselectedAttack}
+          onConsumePreselectedAttack={handleConsumePreselectedAttack}
+          onCombatStateChange={setCombatSnapshot}
+        />
+
+        {/* 3. Gaveta Lateral: Jogadores Conectados (👥) */}
+        <PlayersSidebar
+          onKickPlayer={setPlayerToKick}
+          onEliminatePlayer={handleOpenMasterEliminate}
+          isOpen={openSidebar === 'players'}
+          onToggle={handleTogglePlayers}
+        />
+
+        {/* 4. Gaveta Lateral: Dados d4–d20 e Histórico (🎲) */}
+        <RoomActivitySidebar
+          isOpen={openSidebar === 'activity'}
+          onToggle={handleToggleActivity}
+          entries={roomActivities}
+          unreadCount={unreadActivityCount}
+          onRollTableDice={handleRollTableDice}
+          onClearEntries={() => setRoomActivities([])}
+          lastRollResult={lastTableRoll}
+        />
+
+        <ConfirmModal
+          show={Boolean(playerToKick)}
+          title={`👢 ${localization['UI.Room.KickPlayer'] || 'Expulsar jogador'}`}
+          message={playerToKick ? `Tem certeza que deseja expulsar ${playerToKick.name} da sala?` : ''}
+          confirmLabel={localization['UI.Room.KickPlayer'] || 'Expulsar'}
+          cancelLabel={localization['UI.Common.Cancel'] || 'Cancelar'}
+          confirmVariant="danger"
+          onConfirm={handleConfirmKickPlayer}
+          onCancel={() => setPlayerToKick(null)}
+        />
+
+        <ConfirmModal
+          show={showLeaveConfirm}
+          title={`🚪 ${localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}`}
+          message={
+            matchStatus === 'in_progress' && isInMatch && isAlive
+              ? 'Há uma partida em andamento. Tem certeza que deseja sair da sala agora?'
+              : 'Tem certeza que deseja sair desta sala?'
+          }
+          confirmLabel={localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}
+          cancelLabel={localization['UI.Common.Cancel'] || 'Cancelar'}
+          confirmVariant="danger"
+          onConfirm={() => {
+            setShowLeaveConfirm(false);
+            handleLeaveRoom();
+          }}
+          onCancel={() => setShowLeaveConfirm(false)}
+        />
+
+        <BaseModal
+          show={Boolean(playerToEliminate)}
+          onClose={() => !masterElimLoading && setPlayerToEliminate(null)}
+          title="☠️ Eliminar Jogador da Partida"
+          subtitle={
+            playerToEliminate ? `Marcar ${playerToEliminate.name} como eliminado (ação de Anfitrião)` : ''
+          }
+          borderVariant="warning"
+          maxWidth="460px"
+          disableClose={masterElimLoading}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm px-3"
+                disabled={masterElimLoading}
+                onClick={() => setPlayerToEliminate(null)}
+              >
+                {localization['UI.Common.Cancel'] || 'Cancelar'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm fw-bold px-3"
+                disabled={masterElimLoading}
+                onClick={handleConfirmMasterEliminate}
+              >
+                {masterElimLoading ? '⏳ Eliminando...' : '☠️ Confirmar Eliminação'}
+              </button>
+            </>
+          }
+        >
+          <p className="text-light small mb-3">
+            Use esta opção caso <strong>{playerToEliminate?.name}</strong> tenha perdido conexão ou saído da
+            sala sem declarar eliminação.
+          </p>
+          <label htmlFor="master-elim-killer" className="form-label text-light small">
+            Quem eliminou este jogador? (opcional)
+          </label>
+          <select
+            id="master-elim-killer"
+            className="form-select form-select-sm"
+            value={masterElimKillerId}
+            disabled={masterElimLoading}
+            onChange={(e) => setMasterElimKillerId(e.target.value)}
+          >
+            <option value="">🚫 Ninguém / Desconexão</option>
+            {players
+              .filter((p) => p.in_match === true && p.id !== playerToEliminate?.id)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  ⚔️ {p.name}{' '}
+                  {p.match_character_name || p.character_name
+                    ? `(${p.match_character_name || p.character_name})`
+                    : ''}
+                </option>
+              ))}
+          </select>
+        </BaseModal>
+      </div>
+    </RoomProvider>
   );
 };
 

@@ -77,7 +77,7 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
       {(highlights.mostPicked || records.best_single_match_eliminations) && (
         <section className="row g-3" aria-label="Destaques e recordes globais">
           {highlights.mostPicked && (
-            <article className="col-12 md:col-4">
+            <article className="col-12 md:col-6 lg:col-3">
               <div className="card bg-dark border-secondary h-100 p-3">
                 <small className="text-muted mb-1">⭐ Mais Escolhido</small>
                 <div className="fw-bold text-white fs-5">{highlights.mostPicked.character_name}</div>
@@ -89,7 +89,7 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
           )}
 
           {highlights.highestWinRate && (
-            <article className="col-12 md:col-4">
+            <article className="col-12 md:col-6 lg:col-3">
               <div className="card bg-dark border-secondary h-100 p-3">
                 <small className="text-muted mb-1">🏆 Maior Win Rate</small>
                 <div className="fw-bold text-white fs-5">{highlights.highestWinRate.character_name}</div>
@@ -101,7 +101,7 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
           )}
 
           {records.best_single_match_eliminations && (
-            <article className="col-12 md:col-4">
+            <article className="col-12 md:col-6 lg:col-3">
               <div className="card bg-dark border-secondary h-100 p-3">
                 <small className="text-muted mb-1">💀 Recorde em 1 Partida</small>
                 <div className="fw-bold text-white fs-5">
@@ -128,7 +128,7 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
           )}
 
           {highlights.deadliest && (
-            <article className="col-12 md:col-3">
+            <article className="col-12 md:col-6 lg:col-3">
               <div className="card bg-dark border-secondary h-100 p-3">
                 <small className="text-muted mb-1">🔥 Mais Letal</small>
                 <div className="fw-bold text-white fs-5">{highlights.deadliest.character_name}</div>

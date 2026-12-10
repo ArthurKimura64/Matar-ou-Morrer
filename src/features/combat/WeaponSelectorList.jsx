@@ -109,7 +109,7 @@ const WeaponSelectorList = ({
                       <input
                         type="number"
                         className="form-control form-control-sm"
-                        value={selectedWeapon.LoadTime}
+                        value={selectedWeapon.LoadTime ?? ""}
                         min="-1"
                         onClick={(e) => e.stopPropagation()}
                         onChange={(e) => onSelectWeapon({ ...selectedWeapon, LoadTime: e.target.value })}
@@ -178,10 +178,10 @@ const WeaponSelectorList = ({
                     type="text"
                     inputMode="numeric"
                     className="form-control form-control-sm"
-                    value={selectedWeapon.Dices ?? ""}
+                    value={customAttack.Dices ?? ""}
                     maxLength={12}
                     onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => onSelectWeapon({ ...selectedWeapon, Dices: e.target.value })}
+                    onChange={(e) => handleUpdateCustom("Dices", e.target.value)}
                   />
                 </div>
                 <div className="col-4">
@@ -191,10 +191,10 @@ const WeaponSelectorList = ({
                   <input
                     type="number"
                     className="form-control form-control-sm"
-                    value={selectedWeapon.LoadTime}
+                    value={customAttack.LoadTime ?? ""}
                     min="-1"
                     onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => onSelectWeapon({ ...selectedWeapon, LoadTime: e.target.value })}
+                    onChange={(e) => handleUpdateCustom("LoadTime", e.target.value)}
                   />
                 </div>
                 <div className="col-4">
@@ -204,10 +204,10 @@ const WeaponSelectorList = ({
                   <input
                     type="text"
                     className="form-control form-control-sm"
-                    value={selectedWeapon.Damage ?? ""}
+                    value={customAttack.Damage ?? ""}
                     maxLength={20}
                     onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => onSelectWeapon({ ...selectedWeapon, Damage: e.target.value })}
+                    onChange={(e) => handleUpdateCustom("Damage", e.target.value)}
                   />
                 </div>
               </div>

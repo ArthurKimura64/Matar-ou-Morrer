@@ -174,7 +174,7 @@ const RoomLobby = ({
             src="/KillOrDieLogo.png"
             alt={localization['Begin.Title'] || 'Matar ou Morrer'}
             className="img-fluid rounded mx-auto d-block my-2"
-            style={{ maxHeight: '170px' }}
+            style={{ maxHeight: 'clamp(90px, 18vh, 150px)' }}
           />
           <button
             type="button"

@@ -172,9 +172,9 @@ const RankingPage = ({ user, onBack, onInspectPlayer, localization }) => {
                   </div>
                   <div className="p-2 rounded" style={{ background: "rgba(255,193,7,0.1)", border: "1px solid rgba(255,193,7,0.3)" }}>
                     <small className="text-warning" style={{ fontSize: "clamp(0.65rem, 2vw, 0.8rem)" }}>
-                      <strong>{localization?.["UI.Ranking.VolumeLabel"] || "⚖️ Fator de Volume:"}</strong> A base de desempenho (Win Rate, Méd.
-                      Eliminações e Méd. Sobrevivência) escala progressivamente de 10% a 100% até você completar 10 partidas. Isso impede que contas
-                      com poucas partidas dominem o ranking por médias infladas.
+                      <strong>{localization?.["UI.Ranking.VolumeLabel"] || "⚖️ Fator de Volume:"}</strong>
+                      {localization?.["UI.Ranking.VolumeText"] ||
+                        "A base de desempenho (Win Rate, Méd. Eliminações e Méd. Sobrevivência) escala progressivamente de 10% a 100% até você completar 10 partidas. Isso impede que contas com poucas partidas dominem o ranking por médias infladas."}
                     </small>
                   </div>
                 </div>
