@@ -2619,6 +2619,61 @@
       "SpecialAbilitiesData": [],
       "PassiveSpecialAbilitiesData": [],
       "SpecialCharacteristics": []
+    },
+    {
+      "ID": "Sombra",
+      "Difficulty": 2,
+      "Generation": 3,
+      "DodgePoints": 8,
+      "OportunityAttacks": 7,
+      "ExplorationItens": 2,
+      "NumberOfDefenseDices": 2,
+      "NumberOfUnlimitedAttacks": 2,
+      "NumberOfWeapons": 1,
+      "NumberOfPassives": 0,
+      "NumberOfPowers": 2,
+      "NumberOfDevices": 1,
+      "NumberOfSpecialAbilities": 1,
+      "NumberOfPassiveSpecialAbilities": 0,
+      "Tecnique": {
+        "Desert": "d4",
+        "City": "d12",
+        "Landfill": "d20",
+        "Mountain": "d6"
+      },
+      "UnlimitedAttacksData": [
+        "Attack.Sombra1",
+        "Attack.Sombra2",
+        "Attack.Sombra3",
+        "Attack.Sombra4"
+      ],
+      "WeaponsData": [
+        "Weapon.Sombra1",
+        "Weapon.Sombra2",
+        "Weapon.Sombra3",
+        "Weapon.Sombra4",
+        "Weapon.Sombra5"
+      ],
+      "PassivesData": [],
+      "PowersData": [
+        "Power.Sombra1",
+        "Power.Sombra2",
+        "Power.Sombra3",
+        "Power.Sombra4",
+        "Power.Sombra5",
+        "Power.Sombra6"
+      ],
+      "DevicesData": [
+        "Device.Sombra1",
+        "Device.Sombra2",
+        "Device.Sombra3"
+      ],
+      "SpecialAbilitiesData": [
+        "SpecialAbility.Sombra1",
+        "SpecialAbility.Sombra2"
+      ],
+      "PassiveSpecialAbilitiesData": [],
+      "SpecialCharacteristics": []
     }
   ],
   "PassiveDefinitions": [
@@ -4280,7 +4335,7 @@
       "ID": "Attack.Pax2",
       "Damage": 8,
       "MinimumDistance": 1,
-      "MaximumDistance": 40.72,
+      "MaximumDistance": 20,
       "LoadTime": 2,
       "Dices": 4,
       "Ambient": [
@@ -5325,6 +5380,56 @@
       "SpecialDescription": "Attack.Omega4.SpecialDescription"
     },
     {
+      "ID": "Attack.Sombra1",
+      "Damage": 7,
+      "MinimumDistance": 2,
+      "MaximumDistance": 10,
+      "LoadTime": 2,
+      "Dices": 2,
+      "Ambient": [
+        "Earth",
+        "Air"
+      ],
+      "SpecialDescription": "Attack.Sombra1.SpecialDescription"
+    },
+    {
+      "ID": "Attack.Sombra2",
+      "Damage": 2,
+      "MinimumDistance": 5,
+      "MaximumDistance": 15,
+      "LoadTime": 1,
+      "Dices": 2,
+      "Ambient": [
+        "Earth"
+      ],
+      "SpecialDescription": "Attack.Sombra2.SpecialDescription"
+    },
+    {
+      "ID": "Attack.Sombra3",
+      "Damage": "??",
+      "MinimumDistance": 0,
+      "MaximumDistance": 1,
+      "LoadTime": 2,
+      "Dices": "??",
+      "Ambient": [
+        "Earth",
+        "Air"
+      ],
+      "SpecialDescription": "Attack.Sombra3.SpecialDescription"
+    },
+    {
+      "ID": "Attack.Sombra4",
+      "Damage": 3,
+      "MinimumDistance": 0,
+      "MaximumDistance": 5,
+      "LoadTime": 1,
+      "Dices": 2,
+      "Ambient": [
+        "Earth"
+      ],
+      "SpecialDescription": "Attack.Sombra4.SpecialDescription"
+    },
+    {
       "ID": "Weapon.Caos1",
       "Damage": 1,
       "MinimumDistance": 2,
@@ -6282,6 +6387,68 @@
         "Air"
       ],
       "SpecialDescription": "Weapon.Mestre6.SpecialDescription"
+    },
+    {
+      "ID": "Weapon.Sombra1",
+      "Damage": "??",
+      "MinimumDistance": 1,
+      "MaximumDistance": 7,
+      "LoadTime": 1,
+      "Dices": 2,
+      "Ambient": [
+        "Earth"
+      ],
+      "SpecialDescription": "Weapon.Sombra1.SpecialDescription"
+    },
+    {
+      "ID": "Weapon.Sombra2",
+      "Damage": 0,
+      "MinimumDistance": 1,
+      "MaximumDistance": 8,
+      "LoadTime": 1,
+      "Dices": 2,
+      "Ambient": [
+        "Earth",
+        "Air"
+      ],
+      "SpecialDescription": "Weapon.Sombra2.SpecialDescription"
+    },
+    {
+      "ID": "Weapon.Sombra3",
+      "Damage": 2,
+      "MinimumDistance": 0,
+      "MaximumDistance": 1,
+      "LoadTime": 1,
+      "Dices": 3,
+      "Ambient": [
+        "Earth"
+      ]
+    },
+    {
+      "ID": "Weapon.Sombra4",
+      "Damage": 4,
+      "MinimumDistance": 0,
+      "MaximumDistance": 3,
+      "LoadTime": 1,
+      "Dices": 3,
+      "Ambient": [
+        "Earth"
+      ],
+      "Ambient2": [
+        "Earth"
+      ]
+    },
+    {
+      "ID": "Weapon.Sombra5",
+      "Damage": 15,
+      "MinimumDistance": 5,
+      "MaximumDistance": 30,
+      "LoadTime": 1,
+      "Dices": 1,
+      "Ambient": [
+        "Earth",
+        "Air"
+      ]
     }
   ],
   "ConsumableDefinitions": [
@@ -7200,6 +7367,27 @@
         "BeforeAttack"
       ],
       "Description": "Device.Mestre6.Description"
+    },
+    {
+      "ID": "Device.Sombra1",
+      "TriggerType": [
+        "Passive"
+      ],
+      "Description": "Device.Sombra1.Description"
+    },
+    {
+      "ID": "Device.Sombra2",
+      "TriggerType": [
+        "AfterAttack"
+      ],
+      "Description": "Device.Sombra2.Description"
+    },
+    {
+      "ID": "Device.Sombra3",
+      "TriggerType": [
+        "BeforeAttack"
+      ],
+      "Description": "Device.Sombra3.Description"
     },
     {
       "ID": "Power.Impact1",
@@ -8955,6 +9143,48 @@
       "Description": "Power.Mestre6.Description"
     },
     {
+      "ID": "Power.Sombra1",
+      "TriggerType": [
+        "BeforeAttack"
+      ],
+      "Description": "Power.Sombra1.Description"
+    },
+    {
+      "ID": "Power.Sombra2",
+      "TriggerType": [
+        "BeforeAttack"
+      ],
+      "Description": "Power.Sombra2.Description"
+    },
+    {
+      "ID": "Power.Sombra3",
+      "TriggerType": [
+        "AfterAttack"
+      ],
+      "Description": "Power.Sombra3.Description"
+    },
+    {
+      "ID": "Power.Sombra4",
+      "TriggerType": [
+        "BeforeAttack"
+      ],
+      "Description": "Power.Sombra4.Description"
+    },
+    {
+      "ID": "Power.Sombra5",
+      "TriggerType": [
+        "BeforeAttack"
+      ],
+      "Description": "Power.Sombra5.Description"
+    },
+    {
+      "ID": "Power.Sombra6",
+      "TriggerType": [
+        "BeforeAttack"
+      ],
+      "Description": "Power.Sombra6.Description"
+    },
+    {
       "ID": "SpecialAbility.Impact1",
       "TriggerType": [
         "Passive"
@@ -9372,6 +9602,20 @@
         "Passive"
       ],
       "Description": "SpecialAbility.Omega4.Description"
+    },
+    {
+      "ID": "SpecialAbility.Sombra1",
+      "TriggerType": [
+        "Passive"
+      ],
+      "Description": "SpecialAbility.Sombra1.Description"
+    },
+    {
+      "ID": "SpecialAbility.Sombra2",
+      "TriggerType": [
+        "Passive"
+      ],
+      "Description": "SpecialAbility.Sombra2.Description"
     }
   ],
   "SpecialDefinitions": [
