@@ -3,16 +3,7 @@ import { supabase } from '../config/supabaseClient';
 import authService from '../services/authService';
 import { RoomService } from '../services/roomService';
 import { statsService } from '../services/statsService';
-import { subscribeAppResume } from "../utils/appResume"
-
-/**
- * ============================================================================
- * HOOK DE SINCRONIZAÇÃO DA SALA (useRoomSync.js)
- * ============================================================================
- * Mantém 1 único canal Realtime por sala (Broadcast + Postgres Changes) para
- * sala, jogadores e combates, reduzindo em 75% as conexões simultâneas.
- * ============================================================================
- */
+import { subscribeAppResume } from '../utils/appResume';
 
 function buildPlayersSignature(list = [], lockCount = 0) {
   if (!Array.isArray(list) || list.length === 0) return `empty:${lockCount}`;
@@ -20,7 +11,7 @@ function buildPlayersSignature(list = [], lockCount = 0) {
     .map((p) => {
       const c = p.counters || {};
       const exposedKey = Array.isArray(p.exposed_cards) ? p.exposed_cards.join(',') : '';
-      return `${p.id}:${p.status}:${p.is_connected ? 1 : 0}:${p.in_match ? 1 : 0}:${p.is_alive !== false ? 1 : 0}:${p.elimination_order ?? ''}:${p.actor_id || ''}:${c.vida ?? ''}/${c.esquiva ?? ''}/${c.oport ?? ''}/${c.item ?? ''}:${exposedKey}:${p.last_activity || ''}`;
+      return `${p.id}:${p.status}:${p.is_connected ? 1 : 0}:${p.in_match ? 1 : 0}:${p.is_alive !== false ? 1 : 0}:${p.elimination_order ?? ''}:${p.eliminations_count ?? 0}:${p.actor_id || ''}:${c.vida ?? ''}/${c.esquiva ?? ''}/${c.oport ?? ''}/${c.item ?? ''}:${exposedKey}:${p.last_activity || ''}`;
     })
     .join('|');
   return `${lockCount}|${rows}`;
@@ -157,7 +148,6 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
     [currentPlayerId]
   );
 
-  // Conector compartilhado para o useCombatSync reutilizar o mesmo canal da sala
   const subscribeCombat = useCallback((listener) => {
     if (typeof listener !== 'function') return () => {};
     combatListenersRef.current.add(listener);
@@ -249,7 +239,6 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
     ]
   );
 
-  // Atualiza o jogador local imediatamente (sem JSON.stringify no clique) e avisa via Broadcast
   const applyLocalPlayerPatch = useCallback(
     (patch, { fullSync = false } = {}) => {
       if (!currentPlayerId || !patch) return;
@@ -406,11 +395,9 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
     }
   }, [roomId, currentPlayerId, mergeWithFieldLocks, verifyOrReconnectCurrentPlayer]);
 
-  // Heartbeat (40s) + reconexão suave ao voltar para a aba ou internet retornar
+  // Heartbeat (40s) + reconexão unificada via subscribeAppResume (visibility + online)
   useEffect(() => {
     if (!currentPlayerId || !roomId) return;
-
-    let resumeTimer = null;
 
     const sendHeartbeat = () => {
       if (document.visibilityState === 'visible') {
@@ -426,31 +413,16 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
       await loadRoomData();
     };
 
-    const handleResume = () => {
-      if (document.visibilityState === 'visible') {
-        clearTimeout(resumeTimer);
-        resumeTimer = setTimeout(runResumeSync, 450);
-      }
-    };
-
-    const handleOnline = () => {
-      clearTimeout(resumeTimer);
-      resumeTimer = setTimeout(runResumeSync, 350);
-    };
-
     const heartbeatTimer = setInterval(sendHeartbeat, 40000);
-    const unsubscribeResume = subscribeAppResume(runResumeSync)
-    window.addEventListener('online', handleOnline);
+    const unsubscribeResume = subscribeAppResume(runResumeSync);
 
     return () => {
-      clearTimeout(resumeTimer);
       clearInterval(heartbeatTimer);
-      unsubscribeResume()
-      window.removeEventListener('online', handleOnline);
+      unsubscribeResume();
     };
   }, [currentPlayerId, roomId, verifyOrReconnectCurrentPlayer, loadRoomData]);
 
-  // Avisos automáticos de Carta Exposta (👁️) e Eliminação (☠️)
+  // Avisos automáticos de Carta Exposta e Eliminação
   const prevPlayersSnapRef = useRef({});
   useEffect(() => {
     const prevSnap = prevPlayersSnapRef.current;
@@ -469,13 +441,16 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
         if (old.isAliveNow && !isAliveNow && matchStatus === 'in_progress') {
           showToastRef.current?.(`☠️ ${p.name} foi eliminado da partida!`, 'error');
         }
+        if (!old.isAliveNow && isAliveNow && matchStatus === 'in_progress' && p.in_match === true) {
+          showToastRef.current?.(`✨ ${p.name} ressuscitou na partida!`, 'success');
+        }
       }
     });
 
     prevPlayersSnapRef.current = nextSnap;
   }, [players, currentPlayerId, matchStatus]);
 
-  // Canal Realtime Único da Sala (Sala + Jogadores + Combates) + Polling Inteligente
+  // Canal Realtime Único da Sala
   useEffect(() => {
     if (!roomId) return;
 

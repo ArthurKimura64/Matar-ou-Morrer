@@ -4,11 +4,11 @@ import { isTestEnvironment } from './testEnv';
 import { buildTestSuites } from './testSuites';
 
 const STATUS_BADGE = {
-  idle: { className: 'bg-secondary', label: 'Aguardando' },
-  running: { className: 'bg-info text-dark', label: 'Executando...' },
-  passed: { className: 'bg-success', label: 'Passou' },
-  failed: { className: 'bg-danger', label: 'Falhou' },
-  skipped: { className: 'bg-warning text-dark', label: 'Pulado' }
+  idle: { className: 'bg-kod-sec text-kod-main', label: 'Aguardando' },
+  running: { className: 'bg-kod-info text-zinc-950', label: 'Executando...' },
+  passed: { className: 'bg-kod-success text-white', label: 'Passou' },
+  failed: { className: 'bg-kod-danger text-white', label: 'Falhou' },
+  skipped: { className: 'bg-kod-warning text-zinc-950', label: 'Pulado' }
 };
 
 const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
@@ -21,7 +21,6 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
 
   const testEnvActive = isTestEnvironment();
 
-  // Segunda camada de proteção: confirma no servidor que a conta é Admin
   useEffect(() => {
     let isMounted = true;
     const verifyAccess = async () => {
@@ -72,11 +71,7 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
       const status = err?.isSkip ? 'skipped' : 'failed';
       setResults((prev) => ({
         ...prev,
-        [key]: {
-          status,
-          detail: err?.message || String(err),
-          durationMs
-        }
+        [key]: { status, detail: err?.message || String(err), durationMs }
       }));
     }
   }, []);
@@ -164,22 +159,22 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
 
   if (checkingAccess) {
     return (
-      <section className="container py-5 text-center">
-        <div className="spinner-border text-warning" role="status" />
-        <p className="text-light mt-2">Verificando permissões de administrador...</p>
+      <section className="max-w-5xl mx-auto py-16 text-center">
+        <span className="kod-spinner w-7 h-7 text-kod-warning" role="status" aria-hidden="true" />
+        <p className="text-sm text-kod-main mt-3">Verificando permissões de administrador...</p>
       </section>
     );
   }
 
   if (!authorized) {
     return (
-      <section className="container py-5" aria-label="Acesso restrito">
-        <div className="card bg-dark border-danger p-4 text-center mx-auto" style={{ maxWidth: '480px' }}>
-          <h4 className="text-danger fw-bold mb-2">🔒 Acesso Restrito</h4>
-          <p className="text-light small mb-3">
+      <section className="max-w-md mx-auto py-16 px-4" aria-label="Acesso restrito">
+        <div className="kod-card border-2 border-kod-danger p-6 text-center">
+          <h4 className="text-lg font-bold text-kod-danger mb-2">🔒 Acesso Restrito</h4>
+          <p className="text-sm text-kod-main mb-4">
             O Laboratório de Testes só fica disponível para contas de Administrador em ambiente de teste.
           </p>
-          <button type="button" className="btn btn-outline-light btn-sm" onClick={onBack}>
+          <button type="button" className="kod-btn kod-btn-sm kod-btn-outline" onClick={onBack}>
             ← Voltar ao Menu
           </button>
         </div>
@@ -188,89 +183,83 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
   }
 
   return (
-    <section className="container py-3" aria-label="Laboratório de Testes Automatizados">
-      <header className="card bg-dark border-warning mb-3">
-        <div className="card-body d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
-          <div>
-            <h4 className="text-warning fw-bold mb-1">🧪 Laboratório de Testes Automatizados</h4>
-            <small className="text-muted">
-              Ambiente: <strong>{window.location.hostname}</strong> • {suites.length} suítes ({summary.total} testes) • Salas sandbox são apagadas automaticamente
-            </small>
-          </div>
-          <button type="button" className="btn btn-outline-light btn-sm" onClick={onBack}>
-            ← Voltar ao Menu
-          </button>
+    <section className="max-w-6xl mx-auto py-4 pb-12 space-y-4" aria-label="Laboratório de Testes Automatizados">
+      <header className="kod-card border-kod-warning/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-kod-warning m-0">🧪 Laboratório de Testes Automatizados</h1>
+          <small className="text-xs text-kod-muted">
+            Ambiente: <strong>{window.location.hostname}</strong> • {suites.length} suítes ({summary.total} testes) •
+            Salas sandbox são apagadas automaticamente
+          </small>
         </div>
+        <button type="button" className="kod-btn kod-btn-sm kod-btn-outline" onClick={onBack}>
+          ← Voltar ao Menu
+        </button>
       </header>
 
-      {/* Barra de Ações e Resumo */}
-      <section className="card bg-dark border-secondary mb-3" aria-label="Controles de execução">
-        <div className="card-body d-flex flex-column gap-2">
-          <div className="d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
-            <div className="d-flex flex-wrap gap-2 align-items-center">
-              <button
-                type="button"
-                className="btn btn-success"
-                disabled={isRunning}
-                onClick={handleRunAll}
-              >
-                {isRunning ? `⏳ Executando (${summary.completed}/${summary.total})...` : '▶ Executar Todos os Testes'}
-              </button>
+      <section className="kod-card p-4 space-y-3" aria-label="Controles de execução">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className="kod-btn kod-btn-success" disabled={isRunning} onClick={handleRunAll}>
+              {isRunning
+                ? `⏳ Executando (${summary.completed}/${summary.total})...`
+                : '▶ Executar Todos os Testes'}
+            </button>
 
-              <button
-                type="button"
-                className="btn btn-outline-secondary btn-sm"
-                disabled={isRunning || Object.keys(results).length === 0}
-                onClick={handleCopyReport}
-              >
-                {copiedReport ? '✅ Copiado!' : '📋 Copiar Relatório'}
-              </button>
+            <button
+              type="button"
+              className="kod-btn kod-btn-sm kod-btn-secondary"
+              disabled={isRunning || Object.keys(results).length === 0}
+              onClick={handleCopyReport}
+            >
+              {copiedReport ? '✅ Copiado!' : '📋 Copiar Relatório'}
+            </button>
 
-              <div className="form-check form-switch ms-2 mb-0">
-                <input
-                  id="filter-only-failures"
-                  type="checkbox"
-                  className="form-check-input"
-                  checked={onlyFailures}
-                  onChange={(e) => setOnlyFailures(e.target.checked)}
-                />
-                <label htmlFor="filter-only-failures" className="form-check-label small text-light">
-                  Mostrar só falhas
-                </label>
-              </div>
-            </div>
-
-            <div className="d-flex gap-2 flex-wrap">
-              <span className="badge bg-secondary">Total: {summary.total}</span>
-              <span className="badge bg-success">✅ {summary.passed}</span>
-              <span className="badge bg-danger">❌ {summary.failed}</span>
-              {summary.skipped > 0 && (
-                <span className="badge bg-warning text-dark">⏭️ {summary.skipped}</span>
-              )}
-            </div>
+            <label className="inline-flex items-center gap-2 text-xs text-kod-main ml-1 cursor-pointer">
+              <input
+                id="filter-only-failures"
+                type="checkbox"
+                className="w-4 h-4 accent-kod-danger"
+                checked={onlyFailures}
+                onChange={(e) => setOnlyFailures(e.target.checked)}
+              />
+              <span>Mostrar só falhas</span>
+            </label>
           </div>
 
-          {summary.completed > 0 && (
-            <div className="progress" style={{ height: '6px', backgroundColor: 'rgba(255,255,255,0.08)' }}>
-              <div
-                className={`progress-bar ${summary.failed > 0 ? 'bg-danger' : 'bg-success'}`}
-                role="progressbar"
-                aria-valuenow={summary.percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                style={{ width: `${summary.percent}%`, transition: 'width 0.2s ease' }}
-              />
-            </div>
-          )}
+          <div className="flex flex-wrap gap-1.5">
+            <span className="kod-badge bg-kod-sec text-kod-main">Total: {summary.total}</span>
+            <span className="kod-badge bg-kod-success text-white">✅ {summary.passed}</span>
+            <span className="kod-badge bg-kod-danger text-white">❌ {summary.failed}</span>
+            {summary.skipped > 0 && (
+              <span className="kod-badge bg-kod-warning text-zinc-950">⏭️ {summary.skipped}</span>
+            )}
+          </div>
         </div>
+
+        {summary.completed > 0 && (
+          <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className={`h-full transition-all duration-200 ${
+                summary.failed > 0 ? 'bg-kod-danger' : 'bg-kod-success'
+              }`}
+              role="progressbar"
+              aria-valuenow={summary.percent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              style={{ width: `${summary.percent}%` }}
+            />
+          </div>
+        )}
       </section>
 
-      <div className="alert alert-info py-2 px-3 small mb-3">
-        💡 <strong>Cobertura completa:</strong> As Suítes 6, 7 e 8 executam testes reais de caixa preta no Supabase (criando salas sandbox e 3 contas bot temporárias) e apagam tudo automaticamente ao final sem afetar o ranking nem o histórico.
+      <div className="rounded-kod-btn border border-kod-info/50 bg-kod-info/10 px-4 py-2.5 text-xs text-kod-main">
+        💡 <strong>Cobertura completa:</strong> As Suítes 6, 7 e 8 executam testes reais de caixa preta no Supabase
+        (criando salas sandbox e 3 contas bot temporárias) e apagam tudo automaticamente ao final sem afetar o ranking
+        nem o histórico.
       </div>
 
-      {/* Lista de Suítes */}
-      <div className="d-flex flex-column gap-3">
+      <div className="space-y-3">
         {suites.map((suite) => {
           const suiteStats = suite.tests.reduce(
             (acc, t) => {
@@ -290,25 +279,26 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
           if (onlyFailures && visibleTests.length === 0) return null;
 
           return (
-            <article key={suite.id} className="card bg-dark border-secondary">
-              <header className="card-header d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
+            <article key={suite.id} className="kod-card overflow-hidden">
+              <header className="kod-card-header px-4 py-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="d-flex align-items-center gap-2 flex-wrap">
-                    <h6 className="text-white fw-bold mb-0">{suite.title}</h6>
-                    <span className="badge bg-secondary" style={{ fontSize: '0.7rem' }}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-white m-0">{suite.title}</h2>
+                    <span className="kod-badge bg-kod-sec text-kod-main text-[11px]">
                       {suiteStats.passed}/{suite.tests.length} OK
                     </span>
                     {suiteStats.failed > 0 && (
-                      <span className="badge bg-danger" style={{ fontSize: '0.7rem' }}>
+                      <span className="kod-badge bg-kod-danger text-white text-[11px]">
                         {suiteStats.failed} falha(s)
                       </span>
                     )}
                   </div>
-                  <small className="text-muted">{suite.description}</small>
+                  <small className="text-xs text-kod-muted">{suite.description}</small>
                 </div>
+
                 <button
                   type="button"
-                  className="btn btn-outline-warning btn-sm"
+                  className="kod-btn kod-btn-sm kod-btn-outline border-kod-warning text-kod-warning"
                   disabled={isRunning}
                   onClick={() => runSuites([suite])}
                 >
@@ -316,55 +306,52 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
                 </button>
               </header>
 
-              <div className="card-body p-2">
-                <div className="d-flex flex-column gap-2">
-                  {visibleTests.map((test) => {
-                    const res = results[`${suite.id}::${test.id}`] || { status: 'idle', detail: '', durationMs: 0 };
-                    const badge = STATUS_BADGE[res.status] || STATUS_BADGE.idle;
+              <div className="p-3 space-y-2">
+                {visibleTests.map((test) => {
+                  const res = results[`${suite.id}::${test.id}`] || { status: 'idle', detail: '', durationMs: 0 };
+                  const badge = STATUS_BADGE[res.status] || STATUS_BADGE.idle;
 
-                    return (
-                      <div
-                        key={test.id}
-                        className="p-2 rounded border border-secondary d-flex flex-column gap-1"
-                        style={{ backgroundColor: 'var(--kod-bg-card-inner)' }}
-                      >
-                        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
-                          <span className="text-light fw-bold small">{test.name}</span>
-                          <div className="d-flex align-items-center gap-2">
-                            {res.durationMs > 0 && (
-                              <small className="text-muted">{res.durationMs}ms</small>
-                            )}
-                            <span className={`badge ${badge.className}`}>{badge.label}</span>
-                            <button
-                              type="button"
-                              className="btn btn-outline-secondary btn-sm py-0 px-2"
-                              disabled={isRunning}
-                              onClick={() => handleRunOne(suite.id, test)}
-                              title="Executar apenas este teste"
-                              aria-label={`Executar teste ${test.name}`}
-                            >
-                              ▶
-                            </button>
-                          </div>
-                        </div>
-
-                        {res.detail && (
-                          <small
-                            className={
-                              res.status === 'failed'
-                                ? 'text-danger'
-                                : res.status === 'skipped'
-                                ? 'text-warning'
-                                : 'text-muted'
-                            }
+                  return (
+                    <div
+                      key={test.id}
+                      className="p-2.5 rounded-lg border border-kod-border bg-kod-card-inner space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-semibold text-kod-main">{test.name}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {res.durationMs > 0 && (
+                            <small className="text-xs text-kod-muted tabular-nums">{res.durationMs}ms</small>
+                          )}
+                          <span className={`kod-badge ${badge.className}`}>{badge.label}</span>
+                          <button
+                            type="button"
+                            className="kod-btn kod-btn-secondary py-0.5 px-2 text-xs"
+                            disabled={isRunning}
+                            onClick={() => handleRunOne(suite.id, test)}
+                            title="Executar apenas este teste"
+                            aria-label={`Executar teste ${test.name}`}
                           >
-                            {res.detail}
-                          </small>
-                        )}
+                            ▶
+                          </button>
+                        </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      {res.detail && (
+                        <small
+                          className={`block text-xs ${
+                            res.status === 'failed'
+                              ? 'text-kod-danger'
+                              : res.status === 'skipped'
+                              ? 'text-kod-warning'
+                              : 'text-kod-muted'
+                          }`}
+                        >
+                          {res.detail}
+                        </small>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </article>
           );

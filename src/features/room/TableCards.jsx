@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { useRoomContext } from '../../context/RoomContext';
 import { Utils } from '../../utils/cardFormatter';
+import { getCategoryStyle } from '../../utils/categoryStyles';
 import { buildDefinitionsIndex } from '../../utils/playerStateCodec';
 import { sanitizeHtml } from '../../utils/sanitize';
+import SidebarDrawerShell from './SidebarDrawerShell';
 
 function resolveExposedCardData(itemId, cardIndexes, localization) {
   if (itemId.startsWith('Description.')) {
@@ -35,7 +37,6 @@ function resolveExposedCardData(itemId, cardIndexes, localization) {
     };
   }
 
-  // Busca instantânea O(1) via Map
   const foundItem = cardIndexes.definitionsMap.get(itemId);
   if (!foundItem) return null;
 
@@ -91,7 +92,10 @@ const TableCards = ({
   gameData: gameDataProp,
   localization: localizationProp,
   isOpen: isOpenProp,
-  onToggle
+  anySidebarOpen = false,
+  onToggle,
+  onSelectSidebar = null,
+  drawerCounts = {}
 }) => {
   const ctx = useRoomContext();
   const players = playersProp ?? ctx?.players ?? [];
@@ -133,11 +137,8 @@ const TableCards = ({
   }, [gameData]);
 
   const toggleTableCards = () => {
-    if (onToggle) {
-      onToggle();
-    } else {
-      setIsOpenLocal(!isOpenLocal);
-    }
+    if (onToggle) onToggle();
+    else setIsOpenLocal((prev) => !prev);
   };
 
   const playersWithExposedCards = players.filter(
@@ -152,152 +153,107 @@ const TableCards = ({
   }`;
 
   return (
-    <>
-      {/* Botão flutuante (aba direita no desktop / barra inferior no celular) */}
-      <button
-        type="button"
-        onClick={toggleTableCards}
-        className={`btn btn-success sidebar-toggle-btn sidebar-toggle-table border border-light ${isOpen ? 'is-open' : ''}`}
-        title={
-          isOpen
-            ? localization['UI.TableCards.Close'] || 'Fechar cartas na mesa'
-            : `${localization['UI.TableCards.Toggle'] || 'Cartas na Mesa'} (${exposedCountLabel})`
-        }
-      >
-        <span className="sidebar-toggle-icon" aria-hidden="true">
-          {isOpen ? '▶' : '👁️'}
-        </span>
-        <span className="sidebar-toggle-label">Mesa</span>
-
-        {!isOpen && playersWithExposedCards.length > 0 && (
-          <span className="badge bg-warning text-dark sidebar-toggle-badge">
-            {playersWithExposedCards.length}
-          </span>
-        )}
-      </button>
-
-      {/* Fundo escuro quando aberto */}
-      {isOpen && <div className="sidebar-backdrop" onClick={toggleTableCards} />}
-
-      {/* Gaveta Lateral */}
-      <aside
-        className={`bg-dark border-start border-light game-sidebar ${isOpen ? 'is-open' : ''}`}
-        aria-label={localization['UI.TableCards.Title'] || 'Cartas na Mesa'}
-      >
-        <header className="bg-success text-white p-3 border-bottom border-light flex-shrink-0">
-          <div className="d-flex justify-content-between align-items-center">
-            <div>
-              <h2 className="h6 text-white mb-1 fw-bold">
-                👁️ {localization['UI.TableCards.Title'] || 'Cartas na Mesa'}
-              </h2>
-              <small className="text-light">
-                {exposedCountLabel} {localization['UI.TableCards.WithExposedCards'] || 'com cartas expostas'}
-              </small>
-            </div>
-            <button
-              type="button"
-              onClick={toggleTableCards}
-              className="btn btn-outline-light btn-sm"
-              style={{ width: '32px', height: '32px' }}
-              aria-label="Fechar cartas na mesa"
-            >
-              ✕
-            </button>
+    <SidebarDrawerShell
+      id="table"
+      isOpen={isOpen}
+      anySidebarOpen={anySidebarOpen}
+      onToggle={toggleTableCards}
+      onSelectSidebar={onSelectSidebar}
+      drawerCounts={drawerCounts}
+      title={`👁️ ${localization['UI.TableCards.Title'] || 'Cartas na Mesa'}`}
+      subtitle={`${exposedCountLabel} ${localization['UI.TableCards.WithExposedCards'] || 'com cartas expostas'}`}
+      accentVariant="success"
+      toggleIcon="👁️"
+      toggleLabel="Mesa"
+      toggleTitle={
+        isOpen
+          ? localization['UI.TableCards.Close'] || 'Fechar cartas na mesa'
+          : `${localization['UI.TableCards.Toggle'] || 'Cartas na Mesa'} (${exposedCountLabel})`
+      }
+      badgeContent={playersWithExposedCards.length > 0 ? playersWithExposedCards.length : null}
+      badgeClass="bg-kod-warning text-zinc-950"
+    >
+      {playersWithExposedCards.length === 0 ? (
+        <div className="text-center py-10 text-kod-muted space-y-2">
+          <div className="text-5xl opacity-30" aria-hidden="true">
+            👁️
           </div>
-        </header>
-
-        {isOpen && (<div className="p-3 game-sidebar-body">
-          {playersWithExposedCards.length === 0 ? (
-            <div className="text-center py-5 text-muted">
-              <div className="mb-3" style={{ fontSize: '4rem', opacity: 0.3 }}>
-                👁️
-              </div>
-              <h3 className="h6 text-white mb-2">
-                {localization['UI.TableCards.EmptyTable'] || 'Mesa Vazia'}
+          <h3 className="text-sm font-bold text-white m-0">
+            {localization['UI.TableCards.EmptyTable'] || 'Mesa Vazia'}
+          </h3>
+          <p className="text-xs m-0">
+            {localization['UI.TableCards.NoCards'] || 'Nenhum jogador expôs cartas na mesa ainda.'}
+          </p>
+          <small className="block text-[11px] opacity-80">
+            {localization['UI.TableCards.Hint'] ||
+              'Dica: Use o ícone do olho 👁️ nas habilidades da sua ficha para expor cartas.'}
+          </small>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {playersWithExposedCards.map((player) => (
+            <section key={player.id} aria-label={`Cartas expostas por ${player.name}`}>
+              <h3 className="text-sm font-bold text-kod-primary mb-2 flex items-center gap-2">
+                <span>👤 {player.name}</span>
+                <span className="kod-badge bg-kod-sec text-kod-main text-[11px]">
+                  {player.exposed_cards.length}{' '}
+                  {player.exposed_cards.length === 1
+                    ? localization['UI.Common.CardSingular'] || 'carta'
+                    : localization['UI.Common.CardPlural'] || 'cartas'}
+                </span>
               </h3>
-              <p>{localization['UI.TableCards.NoCards'] || 'Nenhum jogador expôs cartas na mesa ainda.'}</p>
-              <small className="text-muted">
-                {localization['UI.TableCards.Hint'] ||
-                  'Dica: Use o ícone do olho 👁️ nas habilidades da sua ficha para expor cartas.'}
-              </small>
-            </div>
-          ) : (
-            <div className="d-flex flex-column gap-3">
-              {playersWithExposedCards.map((player) => (
-                <section key={player.id} className="mb-3" aria-label={`Cartas expostas por ${player.name}`}>
-                  <h3 className="h6 text-primary mb-3 d-flex align-items-center gap-2">
-                    <span>👤 {player.name}</span>
-                    <span className="badge bg-secondary small">
-                      {player.exposed_cards.length}{' '}
-                      {player.exposed_cards.length === 1
-                        ? localization['UI.Common.CardSingular'] || 'carta'
-                        : localization['UI.Common.CardPlural'] || 'cartas'}
-                    </span>
-                  </h3>
-                  <div className="row g-2">
-                    {player.exposed_cards.map((itemId) => {
-                      const cardInfo = resolveExposedCardData(itemId, cardIndexes, localization);
-                      if (!cardInfo) return null;
 
-                      const canHide = Boolean(
-                        currentPlayerId && player.id === currentPlayerId && typeof onHideCard === 'function'
-                      );
+              <div className="space-y-2.5">
+                {player.exposed_cards.map((itemId) => {
+                  const cardInfo = resolveExposedCardData(itemId, cardIndexes, localization);
+                  if (!cardInfo) return null;
 
-                      return (
-                        <article key={itemId} className="col-12 mb-2">
-                          <div
-                            className={`card border-${cardInfo.cardColor} h-100 position-relative`}
-                            style={{ background: 'var(--bs-gray-800)', color: '#fff' }}
-                          >
-                            {canHide && (
-                              <button
-                                type="button"
-                                className="btn btn-sm btn-outline-secondary position-absolute"
-                                style={{
-                                  top: '5px',
-                                  right: '5px',
-                                  width: '22px',
-                                  height: '22px',
-                                  padding: 0,
-                                  fontSize: '11px'
-                                }}
-                                onClick={() => onHideCard(itemId)}
-                                title={localization['UI.CharacterSheet.HideFromTable'] || 'Ocultar da mesa'}
-                                aria-label="Ocultar carta da mesa"
-                              >
-                                ✕
-                              </button>
-                            )}
-                            <div className="card-body p-2">
-                              <div
-                                className={`fw-bold text-${cardInfo.cardColor} mb-1 small ${canHide ? 'pe-4' : ''}`}
-                              >
-                                {cardInfo.title}
-                              </div>
-                              {cardInfo.subtitle && (
-                                <div className="fw-bold text-info mb-1 small">{cardInfo.subtitle}</div>
-                              )}
-                              <div
-                                className="mb-1 small"
-                                style={{ fontSize: '0.85rem' }}
-                                dangerouslySetInnerHTML={{
-                                  __html: sanitizeHtml(cardInfo.description)
-                                }}
-                              />
-                            </div>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </div>)}
-      </aside>
-    </>
+                  const catStyle = getCategoryStyle(cardInfo.cardColor);
+                  const canHide = Boolean(
+                    currentPlayerId && player.id === currentPlayerId && typeof onHideCard === 'function'
+                  );
+
+                  return (
+                    <article
+                      key={itemId}
+                      className={`kod-card relative border-2 overflow-hidden ${catStyle.border}`}
+                      style={{ '--card-color-rgb': catStyle.rgb }}
+                    >
+                      {canHide && (
+                        <button
+                          type="button"
+                          className="kod-btn kod-btn-secondary absolute top-1.5 right-1.5 w-6 h-6 p-0 text-[11px]"
+                          onClick={() => onHideCard(itemId)}
+                          title={localization['UI.CharacterSheet.HideFromTable'] || 'Ocultar da mesa'}
+                          aria-label="Ocultar carta da mesa"
+                        >
+                          ✕
+                        </button>
+                      )}
+                      <div className="kod-sheet-card-body">
+                        <div className={`font-bold text-sm mb-1 ${catStyle.text} ${canHide ? 'pr-7' : ''}`}>
+                          {cardInfo.title}
+                        </div>
+                        {cardInfo.subtitle && (
+                          <div className="font-bold text-xs text-kod-info mb-1">{cardInfo.subtitle}</div>
+                        )}
+                        <div
+                          className="text-xs sm:text-sm text-kod-main leading-relaxed break-words"
+                          dangerouslySetInnerHTML={{
+                            __html: sanitizeHtml(cardInfo.description)
+                          }}
+                        />
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </SidebarDrawerShell>
   );
 };
 
-export default TableCards;
+export default memo(TableCards);

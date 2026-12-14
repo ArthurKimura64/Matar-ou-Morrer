@@ -1,35 +1,32 @@
 import React, { useState } from 'react';
 
-/**
- * ============================================================================
- * CONTROLE DE TROCA DE DEFENSOR (SwapDefenderControl.jsx)
- * ============================================================================
- * O QUE ESTE COMPONENTE FAZ:
- * Permite redirecionar um combate em andamento para outro jogador vivo da sala.
- * ============================================================================
- */
+const BTN_VARIANTS = {
+  warning: 'kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/15',
+  danger: 'kod-btn-outline border-kod-danger text-kod-danger hover:bg-kod-danger/15'
+};
+
 const SwapDefenderControl = ({
   swapTargets = [],
   onSwapDefender,
   localization = {},
-  btnClass = 'btn-outline-warning'
+  variant = 'warning'
 }) => {
   const [isOpen, setIsOpen] = useState(false);
 
   return (
-    <div className="mb-2">
+    <div className="w-full">
       <button
         type="button"
-        className={`btn btn-sm ${btnClass} w-100`}
-        onClick={() => setIsOpen(!isOpen)}
+        className={`kod-btn kod-btn-sm w-full ${BTN_VARIANTS[variant] || BTN_VARIANTS.warning}`}
+        onClick={() => setIsOpen((prev) => !prev)}
       >
         {localization?.['UI.Combat.SwapDefender'] || '🔄 Trocar Defensor'}
       </button>
 
       {isOpen && (
-        <div className="mt-2" style={{ maxHeight: '150px', overflowY: 'auto' }}>
+        <div className="mt-2 max-h-[150px] overflow-y-auto space-y-1">
           {swapTargets.length === 0 ? (
-            <small className="text-muted d-block text-center py-1">
+            <small className="block text-center text-xs text-kod-muted py-1">
               {localization?.['UI.Combat.NoPlayersAvailable'] || 'Nenhum jogador disponível'}
             </small>
           ) : (
@@ -37,14 +34,14 @@ const SwapDefenderControl = ({
               <button
                 key={p.id}
                 type="button"
-                className="btn btn-sm btn-outline-light w-100 mb-1 text-start"
+                className="kod-btn kod-btn-sm kod-btn-outline w-full justify-start text-left"
                 onClick={() => {
                   onSwapDefender(p.id);
                   setIsOpen(false);
                 }}
               >
-                🛡️ {p.name}
-                <small className="text-muted ms-2">
+                <span>🛡️ {p.name}</span>
+                <small className="text-kod-muted ml-1">
                   {p.character_name || p.character?.actor?.Name || ''}
                 </small>
               </button>

@@ -22,59 +22,62 @@ const Counter = ({ id, title, value, min, max, onChange, readOnly, quickStep = n
     [value, min, max, onChange]
   );
 
-  const handleChange = useCallback((e) => {
-    const newValue = parseInt(e.target.value) || min;
-    const clampedValue = max === null || max === undefined 
-      ? Math.max(newValue, min) 
-      : Math.max(Math.min(newValue, max), min);
-    onChange(clampedValue);
-  }, [min, max, onChange]);
+  const handleChange = useCallback(
+    (e) => {
+      const newValue = parseInt(e.target.value, 10) || min;
+      const clampedValue =
+        max === null || max === undefined
+          ? Math.max(newValue, min)
+          : Math.max(Math.min(newValue, max), min);
+      onChange(clampedValue);
+    },
+    [min, max, onChange]
+  );
 
   return (
-    <div className="col-12 md:col-3 mb-2 md:mb-0 d-flex justify-content-center">
-      <div className="card-body p-2 d-flex flex-column align-items-center numeric-counter-card">
-        <div className="fw-bold mb-1" style={{fontSize: '0.95em'}}>
-          {title}
+    <div className="flex flex-col items-center justify-center p-2 min-w-[155px]">
+      <div className="text-sm font-bold text-kod-main mb-1.5 text-center">{title}</div>
+
+      {readOnly ? (
+        <div className="flex items-center justify-center min-h-[38px]">
+          <span className="text-2xl font-bold text-white tabular-nums">{value}</span>
         </div>
-        {readOnly ? (
-          <div className="d-flex align-items-center justify-content-center">
-            <span className="fw-bold" style={{ fontSize: '1.4em' }}>
-              {value}
-            </span>
-          </div>
-        ) : (
+      ) : (
         <>
-          <div className="input-group flex-nowrap justify-content-center">
+          <div className="flex items-center justify-center gap-2">
             <button
-              className="btn btn-outline-danger btn-sm"
+              className="kod-btn kod-btn-outline border-kod-danger text-kod-danger hover:bg-kod-danger hover:text-white w-9 h-9 p-0 text-base font-bold"
               type="button"
               onClick={handleDecrement}
+              aria-label={`Diminuir ${title}`}
             >
-              -
+              −
             </button>
             <input
+              id={`counter-${id}`}
               type="number"
-              className="form-control text-center mx-1"
+              className="kod-input w-[68px] text-center font-bold text-base py-1.5 px-2 tabular-nums"
               value={value}
               min={min}
               max={max !== null && max !== undefined ? max : undefined}
               onChange={handleChange}
-              style={{ width: '60px', textAlign: 'center', fontSize: '1em' }}
+              aria-label={title}
             />
             <button
-              className="btn btn-outline-success btn-sm"
+              className="kod-btn kod-btn-outline border-kod-success text-kod-success hover:bg-kod-success hover:text-white w-9 h-9 p-0 text-base font-bold"
               type="button"
               onClick={handleIncrement}
+              aria-label={`Aumentar ${title}`}
             >
               +
             </button>
           </div>
+
           {quickStep && (
-            <div className="d-flex justify-content-center gap-2 mt-1">
+            <div className="flex items-center justify-center gap-2 mt-1.5">
               <button
                 type="button"
-                className="btn btn-outline-secondary btn-sm"
-                style={{ width: 'auto', height: '24px', padding: '0 8px', fontSize: '0.75rem' }}
+                className="kod-btn kod-btn-secondary h-6 px-2.5 py-0 text-xs"
                 onClick={() => handleQuickDelta(-quickStep)}
                 title={`Diminuir ${quickStep}`}
               >
@@ -82,8 +85,7 @@ const Counter = ({ id, title, value, min, max, onChange, readOnly, quickStep = n
               </button>
               <button
                 type="button"
-                className="btn btn-outline-secondary btn-sm"
-                style={{ width: 'auto', height: '24px', padding: '0 8px', fontSize: '0.75rem' }}
+                className="kod-btn kod-btn-secondary h-6 px-2.5 py-0 text-xs"
                 onClick={() => handleQuickDelta(quickStep)}
                 title={`Aumentar ${quickStep}`}
               >
@@ -92,8 +94,7 @@ const Counter = ({ id, title, value, min, max, onChange, readOnly, quickStep = n
             </div>
           )}
         </>
-        )}
-      </div>
+      )}
     </div>
   );
 };

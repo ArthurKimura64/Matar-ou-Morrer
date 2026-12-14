@@ -1,3 +1,4 @@
+import React from 'react';
 import { sanitizeHtml } from '../../utils/sanitize';
 
 const SpecialCharacteristics = ({
@@ -35,7 +36,7 @@ const SpecialCharacteristics = ({
 
   return (
     <section
-      className="row g-2 mb-3 gap-3 d-flex flex-wrap justify-content-center"
+      className="flex flex-wrap justify-center gap-4 my-4"
       aria-label="Anotações especiais do personagem"
     >
       {nonCounterCharacteristics.map((specialId) => {
@@ -48,7 +49,6 @@ const SpecialCharacteristics = ({
           localization['UI.SpecialCharacteristics.Default'] ||
           'Característica Especial';
 
-        // Lê do formato novo (_notes) com fallback para o formato antigo (string solta)
         const savedText =
           typeof additionalCounters?._notes?.[specialId] === 'string'
             ? additionalCounters._notes[specialId]
@@ -57,29 +57,25 @@ const SpecialCharacteristics = ({
             : '';
 
         return (
-          <article key={specialId} className="col-12 md:col-5 mb-3 md:mb-0 d-flex justify-content-center">
-            <div className="card bg-dark text-white w-100">
-              <div className="card-body p-2 d-flex flex-column align-items-center">
-                <label
-                  htmlFor={`special-note-${specialId}`}
-                  className="fw-bold mb-1"
-                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(title) }}
-                />
-                <div className="input-group flex-nowrap justify-content-center">
-                  <textarea
-                    id={`special-note-${specialId}`}
-                    rows="4"
-                    className="form-control w-75 mb-2 rounded shadow-sm"
-                    placeholder={
-                      spec.Placeholder ||
-                      localization['UI.SpecialCharacteristics.Placeholder'] ||
-                      'Digite aqui...'
-                    }
-                    value={savedText}
-                    onChange={(e) => handleTextboxChange(specialId, e.target.value)}
-                  />
-                </div>
-              </div>
+          <article key={specialId} className="w-full md:w-[46%]">
+            <div className="kod-card p-3 flex flex-col items-center">
+              <label
+                htmlFor={`special-note-${specialId}`}
+                className="text-sm font-bold text-white mb-2"
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(title) }}
+              />
+              <textarea
+                id={`special-note-${specialId}`}
+                rows="4"
+                className="kod-input resize-y"
+                placeholder={
+                  spec.Placeholder ||
+                  localization['UI.SpecialCharacteristics.Placeholder'] ||
+                  'Digite aqui...'
+                }
+                value={savedText}
+                onChange={(e) => handleTextboxChange(specialId, e.target.value)}
+              />
             </div>
           </article>
         );

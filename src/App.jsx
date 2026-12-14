@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AuthModal from './features/auth/AuthModal';
 import UserMenu from './features/auth/UserMenu';
+import UpdateNotesBar from './features/changelog/UpdateNotesBar';
 import { useAuthSession } from './hooks/useAuthSession';
 import { useTheme } from './hooks/useTheme';
 import { useToast } from './hooks/useToast';
@@ -10,7 +11,6 @@ import { PlayerPersistence } from './utils/playerPersistence';
 import { hydrateSelections, serializeSelections } from './utils/playerStateCodec';
 import { getPathForView, getRouteFromPath } from './utils/viewRoutes';
 
-// Lazy loading para telas maiores e secundárias (carregadas apenas quando abertas)
 const CharacterSelection = lazy(() => import('./features/character/CharacterSelection'));
 const CharacterBuilder = lazy(() => import('./features/character/CharacterBuilder'));
 const CharacterSheet = lazy(() => import('./features/character/CharacterSheet'));
@@ -22,18 +22,16 @@ const TestRunnerPage = lazy(() => import('./features/admin-tests/TestRunnerPage'
 const AdminPage = lazy(() => import('./features/admin/AdminPage'));
 
 const LoadingFallback = ({ message = 'Carregando...' }) => (
-  <main className="container-fluid d-flex justify-content-center align-items-center vh-100">
-    <div className="text-center">
-      <div className="spinner-border text-primary" role="status">
-        <span className="visually-hidden">{message}</span>
-      </div>
-      <p className="mt-2 text-light">{message}</p>
+  <main className="min-h-screen w-full flex items-center justify-center p-4">
+    <div className="text-center" role="status" aria-live="polite">
+      <span className="kod-spinner w-8 h-8 text-kod-primary" aria-hidden="true" />
+      <span className="sr-only">{message}</span>
+      <p className="mt-3 text-sm text-kod-main">{message}</p>
     </div>
   </main>
 );
 
 function App() {
-  // Dados estáticos do jogo (padronizados pelo gameDataAdapter)
   const [gameData, setGameData] = useState(null);
   const [localization, setLocalization] = useState(null);
   const [gameDataError, setGameDataError] = useState(null);
@@ -57,7 +55,6 @@ function App() {
     }
   }, []);
 
-  // Navegação e estado da partida (Solo ou Multiplayer)
   const initialRoute = useMemo(() => getRouteFromPath(window.location.pathname), []);
 
   const [currentView, setCurrentView] = useState(initialRoute.view);
@@ -74,11 +71,9 @@ function App() {
   const roomBackInterceptRef = useRef(null);
   const [displayNameOverride, setDisplayNameOverride] = useState(null);
 
-  // Controle visual do modal de login/senha
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authModalMode, setAuthModalMode] = useState('login');
 
-  // Refs para sincronização segura com o botão Voltar do navegador/celular
   const isPopStateNavRef = useRef(false);
   const currentRoomRef = useRef(currentRoom);
   currentRoomRef.current = currentRoom;
@@ -86,7 +81,6 @@ function App() {
   const [initialPrivateState, setInitialPrivateState] = useState(null);
   const hasAttemptedRestoreRef = useRef(false);
 
-  // Hooks modulares: Avisos, Sessão e Tema
   const { showToast } = useToast();
   const handlePasswordRecovery = useCallback(() => {
     setAuthModalMode('changePassword');
@@ -119,9 +113,9 @@ function App() {
     currentUser,
     userProfile,
     onThemeSaved: updateProfileThemeLocally
-  })
+  });
 
-  // ==================== HISTÓRICO DO NAVEGADOR (BOTÃO VOLTAR) ====================
+  // ==================== HISTÓRICO DO NAVEGADOR ====================
 
   useEffect(() => {
     window.history.replaceState(
@@ -131,7 +125,6 @@ function App() {
     );
 
     const handlePopState = (event) => {
-      // Protege contra gesto acidental de voltar enquanto estiver numa sala multiplayer
       if (currentRoomRef.current) {
         window.history.pushState({ kodView: 'room' }, '', `/sala/${currentRoomRef.current.id}`);
         if (roomBackInterceptRef.current?.()) {
@@ -173,7 +166,6 @@ function App() {
 
   // ==================== PERSISTÊNCIA ====================
 
-  // Salva estado enxuto no banco (apenas selectedActorId em vez do objeto inteiro)
   const saveCompleteState = useCallback(async () => {
     if (!currentRoom || !currentPlayer) return;
     const completeState = {
@@ -186,7 +178,6 @@ function App() {
 
     PlayerPersistence.saveAppState(completeState);
 
-    // Durante a montagem do personagem, o rascunho fica local até o jogador confirmar
     if (roomInternalView !== 'building') {
       await RoomService.updatePlayerAppState(currentPlayer.id, completeState, currentUser?.id || null);
     }
@@ -200,7 +191,6 @@ function App() {
     currentUser?.id
   ]);
 
-  // Salva estado no modo solo (apenas localStorage, formato enxuto)
   const saveSoloState = useCallback(() => {
     const nonSoloViews = ['menu', 'lobby', 'profile', 'ranking', 'stats', 'admin', 'admin-tests'];
     if (currentRoom || currentPlayer || nonSoloViews.includes(currentView)) return;
@@ -214,7 +204,6 @@ function App() {
     });
   }, [currentView, selectedActor?.ID, characterSelections, currentRoom, currentPlayer]);
 
-  // Reconexão automática após F5 em uma sala
   const handleReconnectPlayer = useCallback(
     async (savedData, savedAppState, loadedGameData = null, loadedLocalization = null) => {
       const loc = loadedLocalization || localization;
@@ -262,7 +251,6 @@ function App() {
         setCurrentRoom(roomResult.room);
         setCurrentPlayer(reconnectResult.player);
 
-        // Prioridade: app_state privado > selections privadas > formato legado > localStorage
         let stateToRestore = null;
         if (priv?.app_state?.timestamp) {
           stateToRestore = priv.app_state;
@@ -320,7 +308,6 @@ function App() {
     [gameData, localization, showToast]
   );
 
-  // Auto-save com debounce de 300ms
   useEffect(() => {
     if (isRestoringState) return;
     const timeoutId = setTimeout(() => {
@@ -340,7 +327,6 @@ function App() {
     saveSoloState
   ]);
 
-  // 1. Carrega apenas os JSONs estáticos do jogo na montagem
   useEffect(() => {
     if (!PlayerPersistence.isSameSession()) {
       PlayerPersistence.generateSessionId();
@@ -348,7 +334,6 @@ function App() {
     loadStaticGameData();
   }, [loadStaticGameData]);
 
-  // 2. Restaura sala ou modo solo APENAS após login e checagem de banimento concluírem
   useEffect(() => {
     if (authLoading || !gameData || !localization) return;
     if (!currentUser) {
@@ -404,7 +389,7 @@ function App() {
       }
       setTimeout(() => setIsRestoringState(false), 100);
     }
-  }, [authLoading, currentUser, gameData, localization, handleReconnectPlayer, inviteRoomCode]);
+  }, [authLoading, currentUser, gameData, localization, handleReconnectPlayer, inviteRoomCode, initialRoute.view]);
 
   // ==================== HANDLERS DE NAVEGAÇÃO ====================
 
@@ -441,7 +426,6 @@ function App() {
     }
   };
 
-  // Unifica "Meu Perfil" direto na tela completa de Estatísticas focada na conta do usuário
   const handleMenuNavigate = useCallback(
     (targetView) => {
       if (targetView === 'profile' && currentUser?.id) {
@@ -487,7 +471,6 @@ function App() {
   const handleJoinRoom = async (roomId, playerName) => {
     setInitialPrivateState(null);
     setLoading(true);
-    // forceNewPlayer = false: se esta conta já estiver na sala, reconecta em vez de duplicar
     const result = await RoomService.joinRoom(roomId, playerName, null, false, currentUser?.id || null);
 
     if (result.success) {
@@ -574,7 +557,7 @@ function App() {
 
   if (!currentUser) {
     return (
-      <main className="container-fluid">
+      <main className="min-h-screen w-full flex items-center justify-center px-4 py-8">
         <AuthModal
           show={showAuthModal}
           onClose={() => {
@@ -585,62 +568,65 @@ function App() {
           initialMode={authModalMode}
           localization={localization}
         />
-        <section className="row justify-content-center align-items-center vh-100" aria-label="Acesso à conta">
-          <div className="md:col-6 lg:col-4 text-center">
-            <img
-              src="/KillOrDieLogo.png"
-              alt="Kill or Die"
-              className="img-fluid rounded mx-auto d-block mb-4"
-              style={{ maxHeight: 'clamp(110px, 24vh, 220px)' }}
-            />
-            <h1 className="text-white mb-2">Kill or Die</h1>
-            <p className="text-secondary mb-4">
-              {localization?.['UI.Auth.LoginPrompt'] || 'Faça login ou crie uma conta para jogar'}
-            </p>
-            <div className="d-grid gap-2">
-              <button
-                type="button"
-                className="btn btn-primary btn-lg"
-                onClick={() => {
-                  setAuthModalMode('login');
-                  setShowAuthModal(true);
-                }}
-              >
-                {localization?.['UI.Auth.LoginButton'] || '🔑 Entrar'}
-              </button>
-              <button
-                type="button"
-                className="btn btn-outline-light btn-lg"
-                onClick={() => {
-                  setAuthModalMode('register');
-                  setShowAuthModal(true);
-                }}
-              >
-                {localization?.['UI.Auth.RegisterButton'] || '📝 Criar Conta'}
-              </button>
-            </div>
+
+        <section className="w-full max-w-sm text-center" aria-label="Acesso à conta">
+          <img
+            src="/KillOrDieLogo.png"
+            alt="Kill or Die"
+            className="mx-auto block rounded-xl mb-5 max-h-[clamp(110px,24vh,220px)] w-auto"
+          />
+          <h1 className="text-3xl font-bold text-white mb-2">Kill or Die</h1>
+          <p className="text-sm text-kod-muted mb-6">
+            {localization?.['UI.Auth.LoginPrompt'] || 'Faça login ou crie uma conta para jogar'}
+          </p>
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              className="kod-btn kod-btn-lg kod-btn-primary w-full"
+              onClick={() => {
+                setAuthModalMode('login');
+                setShowAuthModal(true);
+              }}
+            >
+              {localization?.['UI.Auth.LoginButton'] || '🔑 Entrar'}
+            </button>
+            <button
+              type="button"
+              className="kod-btn kod-btn-lg kod-btn-outline w-full"
+              onClick={() => {
+                setAuthModalMode('register');
+                setShowAuthModal(true);
+              }}
+            >
+              {localization?.['UI.Auth.RegisterButton'] || '📝 Criar Conta'}
+            </button>
           </div>
         </section>
       </main>
     );
   }
+
   if (gameDataError) {
     return (
-      <main className="container-fluid d-flex justify-content-center align-items-center vh-100">
+      <main className="min-h-screen w-full flex items-center justify-center p-4">
         <section
-          className="card bg-dark border-danger p-4 text-center"
-          style={{ maxWidth: '460px' }}
+          className="kod-card border-2 border-kod-danger p-6 text-center w-full max-w-115"
           aria-label="Erro ao carregar dados"
         >
-          <h1 className="h4 text-danger fw-bold mb-2">⚠️ Erro ao carregar o jogo</h1>
-          <p className="text-light small mb-3">{gameDataError}</p>
-          <button type="button" className="btn btn-primary btn-sm px-4" onClick={loadStaticGameData}>
+          <h1 className="text-lg font-bold text-kod-danger mb-2">⚠️ Erro ao carregar o jogo</h1>
+          <p className="text-sm text-kod-main mb-4">{gameDataError}</p>
+          <button
+            type="button"
+            className="kod-btn kod-btn-sm kod-btn-primary px-5"
+            onClick={loadStaticGameData}
+          >
             🔄 Tentar novamente
           </button>
         </section>
       </main>
     );
   }
+
   if (!gameData || !localization) {
     return <LoadingFallback message={localization?.['UI.Loading.Game'] || 'Carregando dados do jogo...'} />;
   }
@@ -652,7 +638,7 @@ function App() {
   // ==================== MAPA DE TELAS (USUÁRIO LOGADO) ====================
 
   return (
-    <main className="container-fluid">
+    <main className="min-h-screen w-full px-2 sm:px-4">
       <AuthModal
         show={showAuthModal}
         onClose={() => {
@@ -665,17 +651,19 @@ function App() {
       />
 
       {currentView === 'menu' && (
-        <>
-          <header className="row">
-            <nav className="col-12 d-flex justify-content-end py-2" aria-label="Menu do usuário">
+        <div className="max-w-3xl mx-auto pb-10">
+          <header className="flex items-center justify-between gap-2 py-3">
+            <UpdateNotesBar />
+
+            <nav aria-label="Menu do usuário">
               <UserMenu
                 user={currentUser}
                 profile={effectiveProfile}
                 onLogout={handleLogout}
                 onNavigate={handleMenuNavigate}
                 onChangePassword={() => {
-                  setAuthModalMode("changePassword")
-                  setShowAuthModal(true)
+                  setAuthModalMode('changePassword');
+                  setShowAuthModal(true);
                 }}
                 currentTheme={userTheme}
                 themePrefs={themePrefs}
@@ -687,60 +675,56 @@ function App() {
             </nav>
           </header>
 
-          <section className="row" aria-label="Apresentação do jogo">
-            <div className="col-12 text-center">
-              <img
-                src="/KillOrDieLogo.png"
-                alt="Kill or Die"
-                className="img-fluid rounded mx-auto d-block my-3"
-                style={{ maxHeight: 'clamp(110px, 24vh, 240px)' }}
-              />
-              <h1 className="text-white">Kill or Die</h1>
-              <h4 className="text-light mb-4">
-                {localization['UI.Menu.ChooseMode'] || 'Escolha como jogar!'}
-              </h4>
-            </div>
+          <section className="text-center mt-2 mb-8" aria-label="Apresentação do jogo">
+            <img
+              src="/KillOrDieLogo.png"
+              alt="Kill or Die"
+              className="mx-auto block rounded-xl my-3 max-h-[clamp(110px,24vh,240px)] w-auto"
+            />
+            <h1 className="text-3xl sm:text-4xl font-bold text-white mb-1">Kill or Die</h1>
+            <p className="text-base sm:text-lg text-kod-muted">
+              {localization['UI.Menu.ChooseMode'] || 'Escolha como jogar!'}
+            </p>
           </section>
 
-          <nav className="row justify-content-center" aria-label="Modos de jogo">
-            <div className="md:col-6">
-              <div className="d-grid gap-3">
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg"
-                  onClick={() => setCurrentView('lobby')}
-                >
-                  {localization['UI.Menu.Multiplayer'] || '🎮 Modo Multiplayer'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-success btn-lg"
-                  onClick={() => setCurrentView('selection')}
-                >
-                  {localization['UI.Menu.Solo'] || '👤 Modo Solo'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-warning btn-lg"
-                  onClick={() => setCurrentView('ranking')}
-                >
-                  {localization['UI.Menu.Ranking'] || '🏆 Ranking'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-info btn-lg"
-                  onClick={() => {
-                    setStatsReturnView('menu');
-                    setStatsTargetUserId(null);
-                    setCurrentView('stats');
-                  }}
-                >
-                  📈 Estatísticas
-                </button>
-              </div>
+          <nav className="max-w-md mx-auto flex flex-col gap-3" aria-label="Modos de jogo">
+            <button
+              type="button"
+              className="kod-btn kod-btn-lg kod-btn-primary w-full"
+              onClick={() => setCurrentView('lobby')}
+            >
+              {localization['UI.Menu.Multiplayer'] || '🎮 Modo Multiplayer'}
+            </button>
+            <button
+              type="button"
+              className="kod-btn kod-btn-lg kod-btn-success w-full"
+              onClick={() => setCurrentView('selection')}
+            >
+              {localization['UI.Menu.Solo'] || '👤 Modo Solo'}
+            </button>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <button
+                type="button"
+                className="kod-btn kod-btn-outline border-kod-warning/70 text-kod-warning hover:bg-kod-warning/15 w-full py-2.5"
+                onClick={() => setCurrentView('ranking')}
+              >
+                {localization['UI.Menu.Ranking'] || '🏆 Ranking'}
+              </button>
+              <button
+                type="button"
+                className="kod-btn kod-btn-outline border-kod-info/70 text-kod-info hover:bg-kod-info/15 w-full py-2.5"
+                onClick={() => {
+                  setStatsReturnView('menu');
+                  setStatsTargetUserId(null);
+                  setCurrentView('stats');
+                }}
+              >
+                📈 Estatísticas
+              </button>
             </div>
           </nav>
-        </>
+        </div>
       )}
 
       {currentView === 'lobby' && (
@@ -782,27 +766,24 @@ function App() {
       )}
 
       {currentView === 'selection' && (
-        <>
-          <header className="row">
-            <div className="col-12 text-center">
-              <img
-                src="/KillOrDieLogo.png"
-                alt="Kill or Die"
-                className="img-fluid rounded mx-auto d-block my-3"
-                style={{ maxHeight: 'clamp(95px, 18vh, 180px)' }}
-              />
-              <h1 className="text-white">Kill or Die</h1>
-              <h4 className="text-light mb-4">
-                {localization['UI.Selection.ChooseCharacter'] || 'Escolha seu personagem!'}
-              </h4>
-              <button
-                type="button"
-                className="btn btn-outline-light btn-sm mb-3"
-                onClick={() => setCurrentView('menu')}
-              >
-                {localization['UI.Navigation.BackToMenu'] || '← Voltar ao Menu'}
-              </button>
-            </div>
+        <div className="max-w-6xl mx-auto py-4">
+          <header className="text-center mb-5">
+            <img
+              src="/KillOrDieLogo.png"
+              alt="Kill or Die"
+              className="mx-auto block rounded-xl my-2 max-h-[clamp(90px,18vh,170px)] w-auto"
+            />
+            <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">Kill or Die</h1>
+            <p className="text-sm sm:text-base text-kod-muted mb-3">
+              {localization['UI.Selection.ChooseCharacter'] || 'Escolha seu personagem!'}
+            </p>
+            <button
+              type="button"
+              className="kod-btn kod-btn-sm kod-btn-outline"
+              onClick={() => setCurrentView('menu')}
+            >
+              {localization['UI.Navigation.BackToMenu'] || '← Voltar ao Menu'}
+            </button>
           </header>
           <Suspense fallback={<LoadingFallback />}>
             <CharacterSelection
@@ -811,7 +792,7 @@ function App() {
               onCharacterSelect={handleSoloCharacterSelect}
             />
           </Suspense>
-        </>
+        </div>
       )}
 
       {currentView === 'builder' && selectedActor && (

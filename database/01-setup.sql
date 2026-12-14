@@ -1,5 +1,5 @@
 -- ================================================================
--- MATAR OU MORRER — Schema Setup Completo (v5.9)
+-- MATAR OU MORRER — Schema Setup Completo (v0.4)
 -- Execute no SQL Editor do Supabase ANTES de 02-functions.sql
 -- ================================================================
 
@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS public.user_profiles (
     display_name VARCHAR(50) NOT NULL,
     avatar_url TEXT,
     theme VARCHAR(30) DEFAULT 'classic',
+    theme_preferences JSONB NOT NULL DEFAULT '{}'::jsonb,
     banned_at TIMESTAMPTZ DEFAULT NULL,
     ban_reason TEXT DEFAULT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL,
@@ -141,6 +142,7 @@ CREATE TABLE IF NOT EXISTS public.players (
     is_alive BOOLEAN DEFAULT true,
     killed_by_player_id UUID DEFAULT NULL,
     elimination_order INTEGER DEFAULT NULL,
+    eliminations_count INTEGER NOT NULL DEFAULT 0,
     counters JSONB DEFAULT '{}',
     characteristics JSONB DEFAULT '{}',
     used_items JSONB DEFAULT '[]',
@@ -162,6 +164,7 @@ ALTER TABLE public.players ADD COLUMN IF NOT EXISTS exposed_cards JSONB DEFAULT 
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS app_state JSONB DEFAULT '{}';
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS in_match BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS match_character_name VARCHAR(100) DEFAULT NULL;
+ALTER TABLE public.players ADD COLUMN IF NOT EXISTS eliminations_count INTEGER NOT NULL DEFAULT 0;
 
 ALTER TABLE public.players
   DROP CONSTRAINT IF EXISTS players_status_check;
@@ -279,6 +282,7 @@ COMMENT ON COLUMN public.players.user_id IS 'ID do usuário autenticado (NULL se
 COMMENT ON COLUMN public.players.is_alive IS 'Se o jogador está vivo na partida atual';
 COMMENT ON COLUMN public.players.killed_by_player_id IS 'ID do jogador que eliminou este jogador';
 COMMENT ON COLUMN public.players.elimination_order IS 'Ordem de eliminação na partida atual (1 = primeiro eliminado)';
+COMMENT ON COLUMN public.players.eliminations_count IS 'Total de abates acumulados pelo jogador na partida atual (preservado mesmo se a vítima ressuscitar)';
 
 -- ================================
 -- 4B. TABELA: player_private_state (Cartas secretas — acesso exclusivo do dono)
@@ -355,7 +359,7 @@ CREATE POLICY "room_map_update_deny" ON public.room_map_state
 CREATE POLICY "room_map_delete_deny" ON public.room_map_state
     FOR DELETE USING (false);
 
--- Migra dados antigos de rooms.map_state (v5.8) caso a coluna ainda exista e a remove de rooms
+-- Migra dados antigos de rooms.map_state caso a coluna ainda exista e a remove de rooms
 DO $$
 BEGIN
     IF EXISTS (
@@ -603,7 +607,7 @@ VALUES ('registration_open', 'true')
 ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO public.app_settings (key, value, updated_at)
-VALUES ('schema_version', '5.9', NOW())
+VALUES ('schema_version', '0.4', NOW())
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
 
 -- ================================
@@ -636,6 +640,66 @@ CREATE INDEX IF NOT EXISTS idx_admin_audit_log_created ON public.admin_audit_log
 COMMENT ON TABLE public.admin_audit_log IS 'Log de auditoria de todas as ações administrativas';
 
 -- ================================
+-- 10B. GARANTIA DE FOREIGN KEYS ON DELETE CASCADE / SET NULL
+-- ================================
+DO $$
+DECLARE
+    fk RECORD;
+BEGIN
+    FOR fk IN
+        SELECT conrelid::regclass AS tbl, conname
+        FROM pg_constraint
+        WHERE contype = 'f'
+          AND connamespace = 'public'::regnamespace
+          AND conrelid::regclass::text IN (
+              'user_profiles',
+              'user_stats',
+              'player_private_state',
+              'admin_users',
+              'admin_audit_log',
+              'match_history',
+              'match_participants',
+              'players'
+          )
+          AND confrelid::regclass::text IN ('auth.users', 'user_profiles', 'public.user_profiles')
+    LOOP
+        EXECUTE format('ALTER TABLE %s DROP CONSTRAINT IF EXISTS %I', fk.tbl, fk.conname);
+    END LOOP;
+END $$;
+
+ALTER TABLE public.user_profiles
+    ADD CONSTRAINT fk_user_profiles_auth_user
+    FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+ALTER TABLE public.user_stats
+    ADD CONSTRAINT fk_user_stats_profile
+    FOREIGN KEY (user_id) REFERENCES public.user_profiles(id) ON DELETE CASCADE;
+
+ALTER TABLE public.player_private_state
+    ADD CONSTRAINT fk_player_private_state_auth_user
+    FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+ALTER TABLE public.admin_users
+    ADD CONSTRAINT fk_admin_users_auth_user
+    FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+ALTER TABLE public.admin_audit_log
+    ADD CONSTRAINT fk_admin_audit_log_admin_user
+    FOREIGN KEY (admin_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+
+ALTER TABLE public.match_history
+    ADD CONSTRAINT fk_match_history_winner_user
+    FOREIGN KEY (winner_user_id) REFERENCES public.user_profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE public.match_participants
+    ADD CONSTRAINT fk_match_participants_user
+    FOREIGN KEY (user_id) REFERENCES public.user_profiles(id) ON DELETE SET NULL;
+
+ALTER TABLE public.match_participants
+    ADD CONSTRAINT fk_match_participants_killed_by_user
+    FOREIGN KEY (killed_by_user_id) REFERENCES public.user_profiles(id) ON DELETE SET NULL;
+
+-- ================================
 -- 11. REALTIME
 -- ================================
 DO $$ BEGIN
@@ -652,4 +716,4 @@ END $$;
 
 NOTIFY pgrst, 'reload schema';
 
-SELECT 'SCHEMA SETUP v5.9 CONCLUÍDO!' AS status;
+SELECT 'SCHEMA SETUP v0.4 CONCLUÍDO!' AS status;

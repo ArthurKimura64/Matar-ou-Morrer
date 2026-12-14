@@ -3,7 +3,7 @@ import React, { useState, useMemo } from 'react';
 const GlobalStatsTab = ({ data, onInspectPlayer }) => {
   const [searchChar, setSearchChar] = useState('');
   const [minMatches, setMinMatches] = useState(1);
-  const [sortBy, setSortBy] = useState('times_picked'); // 'times_picked' | 'win_rate' | 'total_eliminations' | 'avg_eliminations'
+  const [sortBy, setSortBy] = useState('times_picked');
 
   const overview = data?.overview || {};
   const records = data?.records || {};
@@ -12,7 +12,6 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
     [data?.character_meta]
   );
 
-  // Destaques automáticos do Meta
   const highlights = useMemo(() => {
     if (characterMeta.length === 0) return {};
     const mostPicked = [...characterMeta].sort((a, b) => b.times_picked - a.times_picked)[0];
@@ -39,131 +38,117 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
   }, [characterMeta, searchChar, minMatches, sortBy]);
 
   return (
-    <div className="d-flex flex-column gap-3">
-      {/* Cartões de Resumo da Comunidade */}
-      <section className="row g-3" aria-label="Números gerais da comunidade">
-        <article className="col-6 md:col-3">
-          <div className="card bg-dark border-primary h-100 text-center p-3">
-            <div className="fs-3 fw-bold text-primary">{overview.total_matches || 0}</div>
-            <small className="text-muted">Partidas Concluídas</small>
-          </div>
+    <div className="space-y-4">
+      {/* Cartões de Resumo */}
+      <section className="grid grid-cols-2 md:grid-cols-4 gap-3" aria-label="Números gerais da comunidade">
+        <article className="kod-card border-kod-primary/70 text-center p-4">
+          <div className="text-2xl sm:text-3xl font-bold text-kod-primary">{overview.total_matches || 0}</div>
+          <small className="text-xs text-kod-muted">Partidas Concluídas</small>
         </article>
-        <article className="col-6 md:col-3">
-          <div className="card bg-dark border-success h-100 text-center p-3">
-            <div className="fs-3 fw-bold text-success">{overview.active_players || 0}</div>
-            <small className="text-muted">
-              Jogadores Ativos <span className="opacity-75">({overview.total_registered_players || 0} contas)</span>
-            </small>
-          </div>
+
+        <article className="kod-card border-kod-success/70 text-center p-4">
+          <div className="text-2xl sm:text-3xl font-bold text-kod-success">{overview.active_players || 0}</div>
+          <small className="text-xs text-kod-muted">
+            Jogadores Ativos <span className="opacity-75">({overview.total_registered_players || 0} contas)</span>
+          </small>
         </article>
-        <article className="col-6 md:col-3">
-          <div className="card bg-dark border-danger h-100 text-center p-3">
-            <div className="fs-3 fw-bold text-danger">{overview.total_eliminations || 0}</div>
-            <small className="text-muted">Eliminações Registradas</small>
-          </div>
+
+        <article className="kod-card border-kod-danger/70 text-center p-4">
+          <div className="text-2xl sm:text-3xl font-bold text-kod-danger">{overview.total_eliminations || 0}</div>
+          <small className="text-xs text-kod-muted">Eliminações Registradas</small>
         </article>
-        <article className="col-6 md:col-3">
-          <div className="card bg-dark border-info h-100 text-center p-3">
-            <div className="fs-3 fw-bold text-info">{overview.avg_players_per_match || 0}</div>
-            <small className="text-muted">
-              Média Jogadores/Sala
-              {overview.avg_duration_minutes > 0 ? ` • ~${overview.avg_duration_minutes} min` : ''}
-            </small>
-          </div>
+
+        <article className="kod-card border-kod-info/70 text-center p-4">
+          <div className="text-2xl sm:text-3xl font-bold text-kod-info">{overview.avg_players_per_match || 0}</div>
+          <small className="text-xs text-kod-muted">
+            Média Jogadores/Sala
+            {overview.avg_duration_minutes > 0 ? ` • ~${overview.avg_duration_minutes} min` : ''}
+          </small>
         </article>
       </section>
 
       {/* Destaques e Recordes */}
       {(highlights.mostPicked || records.best_single_match_eliminations) && (
-        <section className="row g-3" aria-label="Destaques e recordes globais">
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Destaques e recordes globais">
           {highlights.mostPicked && (
-            <article className="col-12 md:col-6 lg:col-3">
-              <div className="card bg-dark border-secondary h-100 p-3">
-                <small className="text-muted mb-1">⭐ Mais Escolhido</small>
-                <div className="fw-bold text-white fs-5">{highlights.mostPicked.character_name}</div>
-                <small className="text-info">
-                  {highlights.mostPicked.times_picked} partidas ({highlights.mostPicked.pick_rate}% das escolhas)
-                </small>
-              </div>
+            <article className="kod-card p-3.5">
+              <small className="block text-xs text-kod-muted mb-1">⭐ Mais Escolhido</small>
+              <div className="font-bold text-white text-lg truncate">{highlights.mostPicked.character_name}</div>
+              <small className="text-xs text-kod-info">
+                {highlights.mostPicked.times_picked} partidas ({highlights.mostPicked.pick_rate}% das escolhas)
+              </small>
             </article>
           )}
 
           {highlights.highestWinRate && (
-            <article className="col-12 md:col-6 lg:col-3">
-              <div className="card bg-dark border-secondary h-100 p-3">
-                <small className="text-muted mb-1">🏆 Maior Win Rate</small>
-                <div className="fw-bold text-white fs-5">{highlights.highestWinRate.character_name}</div>
-                <small className="text-success">
-                  {highlights.highestWinRate.win_rate}% de vitórias ({highlights.highestWinRate.wins}/{highlights.highestWinRate.times_picked})
-                </small>
-              </div>
+            <article className="kod-card p-3.5">
+              <small className="block text-xs text-kod-muted mb-1">🏆 Maior Win Rate</small>
+              <div className="font-bold text-white text-lg truncate">{highlights.highestWinRate.character_name}</div>
+              <small className="text-xs text-kod-success">
+                {highlights.highestWinRate.win_rate}% de vitórias ({highlights.highestWinRate.wins}/
+                {highlights.highestWinRate.times_picked})
+              </small>
             </article>
           )}
 
           {records.best_single_match_eliminations && (
-            <article className="col-12 md:col-6 lg:col-3">
-              <div className="card bg-dark border-secondary h-100 p-3">
-                <small className="text-muted mb-1">💀 Recorde em 1 Partida</small>
-                <div className="fw-bold text-white fs-5">
-                  {records.best_single_match_eliminations.eliminations} abates
-                </div>
-                <small className="text-warning">
-                  {records.best_single_match_eliminations.user_id && onInspectPlayer ? (
-                    <button
-                      type="button"
-                      className="btn btn-link btn-sm p-0 text-warning fw-bold align-baseline"
-                      onClick={() => onInspectPlayer(records.best_single_match_eliminations.user_id)}
-                    >
-                      {records.best_single_match_eliminations.player_name}
-                    </button>
-                  ) : (
-                    records.best_single_match_eliminations.player_name
-                  )}
-                  {records.best_single_match_eliminations.character_name
-                    ? ` (${records.best_single_match_eliminations.character_name})`
-                    : ''}
-                </small>
+            <article className="kod-card p-3.5">
+              <small className="block text-xs text-kod-muted mb-1">💀 Recorde em 1 Partida</small>
+              <div className="font-bold text-white text-lg">
+                {records.best_single_match_eliminations.eliminations} abates
               </div>
+              <small className="text-xs text-kod-warning">
+                {records.best_single_match_eliminations.user_id && onInspectPlayer ? (
+                  <button
+                    type="button"
+                    className="bg-transparent border-0 p-0 font-bold text-kod-warning hover:underline"
+                    onClick={() => onInspectPlayer(records.best_single_match_eliminations.user_id)}
+                  >
+                    {records.best_single_match_eliminations.player_name}
+                  </button>
+                ) : (
+                  records.best_single_match_eliminations.player_name
+                )}
+                {records.best_single_match_eliminations.character_name
+                  ? ` (${records.best_single_match_eliminations.character_name})`
+                  : ''}
+              </small>
             </article>
           )}
 
           {highlights.deadliest && (
-            <article className="col-12 md:col-6 lg:col-3">
-              <div className="card bg-dark border-secondary h-100 p-3">
-                <small className="text-muted mb-1">🔥 Mais Letal</small>
-                <div className="fw-bold text-white fs-5">{highlights.deadliest.character_name}</div>
-                <small className="text-danger">
-                  {highlights.deadliest.total_eliminations} abates ({highlights.deadliest.avg_eliminations}/part.)
-                </small>
-              </div>
+            <article className="kod-card p-3.5">
+              <small className="block text-xs text-kod-muted mb-1">🔥 Mais Letal</small>
+              <div className="font-bold text-white text-lg truncate">{highlights.deadliest.character_name}</div>
+              <small className="text-xs text-kod-danger">
+                {highlights.deadliest.total_eliminations} abates ({highlights.deadliest.avg_eliminations}/part.)
+              </small>
             </article>
           )}
         </section>
       )}
 
       {/* Tabela de Meta dos Personagens */}
-      <section className="card bg-dark border-secondary" aria-label="Meta de personagens">
-        <header className="card-header d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
+      <section className="kod-card overflow-hidden" aria-label="Meta de personagens">
+        <header className="kod-card-header px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h5 className="text-white fw-bold mb-0">🎭 Desempenho por Personagem</h5>
-            <small className="text-muted">
+            <h2 className="text-base font-bold text-white m-0">🎭 Desempenho por Personagem</h2>
+            <small className="text-xs text-kod-muted">
               Estatísticas acumuladas de todas as partidas concluídas
             </small>
           </div>
 
-          <div className="d-flex flex-wrap gap-2 align-items-center">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="text"
-              className="form-control form-control-sm"
-              style={{ width: '180px' }}
+              className="kod-input py-1.5 text-xs w-44"
               placeholder="Filtrar personagem..."
               value={searchChar}
               onChange={(e) => setSearchChar(e.target.value)}
             />
 
             <select
-              className="form-select form-select-sm"
-              style={{ width: 'auto' }}
+              className="kod-input py-1.5 text-xs w-auto"
               value={minMatches}
               onChange={(e) => setMinMatches(Number(e.target.value))}
               title="Mínimo de partidas"
@@ -175,8 +160,7 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
             </select>
 
             <select
-              className="form-select form-select-sm"
-              style={{ width: 'auto' }}
+              className="kod-input py-1.5 text-xs w-auto"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
               title="Ordenar por"
@@ -189,54 +173,52 @@ const GlobalStatsTab = ({ data, onInspectPlayer }) => {
           </div>
         </header>
 
-        <div className="card-body p-0">
-          {filteredCharacters.length === 0 ? (
-            <div className="text-center text-muted py-4">
-              Nenhum personagem encontrado com esses filtros.
-            </div>
-          ) : (
-            <div className="table-responsive">
-              <table className="table table-dark table-hover align-middle mb-0 small">
-                <thead>
-                  <tr>
-                    <th className="ps-3">Personagem</th>
-                    <th className="text-center">Escolhas</th>
-                    <th className="text-center">Pick Rate</th>
-                    <th className="text-center">Vitórias</th>
-                    <th className="text-center">Win Rate</th>
-                    <th className="text-center">Abates</th>
-                    <th className="text-center pe-3">Abates/Partida</th>
+        {filteredCharacters.length === 0 ? (
+          <div className="text-center text-kod-muted py-8 text-sm">
+            Nenhum personagem encontrado com esses filtros.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs sm:text-sm border-collapse">
+              <thead>
+                <tr className="bg-kod-card-inner text-kod-accent border-b-2 border-kod-border">
+                  <th className="py-2.5 px-4">Personagem</th>
+                  <th className="py-2.5 px-2 text-center">Escolhas</th>
+                  <th className="py-2.5 px-2 text-center">Pick Rate</th>
+                  <th className="py-2.5 px-2 text-center">Vitórias</th>
+                  <th className="py-2.5 px-2 text-center">Win Rate</th>
+                  <th className="py-2.5 px-2 text-center">Abates</th>
+                  <th className="py-2.5 px-4 text-center">Abates/Partida</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-kod-border">
+                {filteredCharacters.map((char) => (
+                  <tr key={char.character_name} className="hover:bg-kod-card-hover transition-colors">
+                    <td className="py-2.5 px-4 font-bold text-white">{char.character_name}</td>
+                    <td className="py-2.5 px-2 text-center">{char.times_picked}</td>
+                    <td className="py-2.5 px-2 text-center text-kod-info">{char.pick_rate}%</td>
+                    <td className="py-2.5 px-2 text-center font-bold text-kod-success">{char.wins}</td>
+                    <td className="py-2.5 px-2 text-center">
+                      <span
+                        className={`kod-badge ${
+                          char.win_rate >= 50
+                            ? 'bg-kod-success text-white'
+                            : char.win_rate >= 25
+                            ? 'bg-kod-warning text-zinc-950'
+                            : 'bg-kod-sec text-kod-main'
+                        }`}
+                      >
+                        {char.win_rate}%
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-2 text-center font-bold text-kod-danger">{char.total_eliminations}</td>
+                    <td className="py-2.5 px-4 text-center text-kod-muted">{char.avg_eliminations}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {filteredCharacters.map((char) => (
-                    <tr key={char.character_name}>
-                      <td className="ps-3 fw-bold text-white">{char.character_name}</td>
-                      <td className="text-center">{char.times_picked}</td>
-                      <td className="text-center text-info">{char.pick_rate}%</td>
-                      <td className="text-center text-success fw-bold">{char.wins}</td>
-                      <td className="text-center">
-                        <span
-                          className={`badge ${
-                            char.win_rate >= 50
-                              ? 'bg-success'
-                              : char.win_rate >= 25
-                              ? 'bg-warning text-dark'
-                              : 'bg-secondary'
-                          }`}
-                        >
-                          {char.win_rate}%
-                        </span>
-                      </td>
-                      <td className="text-center text-danger fw-bold">{char.total_eliminations}</td>
-                      <td className="text-center pe-3 text-muted">{char.avg_eliminations}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

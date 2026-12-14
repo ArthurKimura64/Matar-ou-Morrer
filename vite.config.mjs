@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -27,7 +28,6 @@ function localVercelApiPlugin(env) {
   return {
     name: 'local-vercel-api',
     configureServer(server) {
-      // Disponibiliza as variáveis do .env para as funções locais em /api
       Object.entries(env).forEach(([key, value]) => {
         if (process.env[key] === undefined) {
           process.env[key] = value;
@@ -47,7 +47,6 @@ function localVercelApiPlugin(env) {
         const hasPrivateSegment = relativePath.split('/').some((seg) => seg.startsWith('_'));
         const filePath = path.resolve(apiRoot, `${relativePath}.js`);
 
-        // Evita acesso fora da pasta /api e bloqueia módulos internos iniciados com "_"
         if (hasPrivateSegment || !filePath.startsWith(apiRootWithSep) || !fs.existsSync(filePath)) {
           res.statusCode = 404;
           res.setHeader('Content-Type', 'application/json');
@@ -83,7 +82,6 @@ function localVercelApiPlugin(env) {
             }
           };
 
-          // Limpa cache para refletir alterações em /api sem reiniciar o servidor
           delete require.cache[require.resolve(filePath)];
           const handler = require(filePath);
           await handler(req, vercelRes);
@@ -104,7 +102,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
   return {
-    plugins: [react(), localVercelApiPlugin(env)],
+    plugins: [tailwindcss(), react(), localVercelApiPlugin(env)],
     envPrefix: 'VITE_',
     server: {
       port: 3000,

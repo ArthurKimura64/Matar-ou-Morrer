@@ -1,41 +1,49 @@
 import React from 'react';
 import DiceResultAdjuster from '../../components/DiceResultAdjuster';
 
-/**
- * Faixa destacada no topo do painel indicando de quem é a vez de agir na rodada atual.
- */
+const BANNER_STYLES = {
+  danger: {
+    box: 'border-kod-danger/70 bg-kod-danger/15',
+    glow: 'shadow-[0_0_14px_rgba(239,68,68,0.3)]'
+  },
+  info: {
+    box: 'border-kod-info/70 bg-kod-info/15',
+    glow: 'shadow-[0_0_14px_rgba(6,182,212,0.3)]'
+  },
+  warning: {
+    box: 'border-kod-warning/70 bg-kod-warning/15',
+    glow: 'shadow-[0_0_14px_rgba(245,158,11,0.3)]'
+  },
+  success: {
+    box: 'border-kod-success/70 bg-kod-success/15',
+    glow: 'shadow-[0_0_14px_rgba(16,185,129,0.3)]'
+  },
+  secondary: {
+    box: 'border-kod-border bg-kod-card-inner',
+    glow: ''
+  }
+};
+
 export const TurnStatusBanner = ({ variant = 'secondary', icon, title, subtitle = null, highlight = false }) => {
-  const glowMap = {
-    danger: '0 0 14px rgba(239, 68, 68, 0.3)',
-    info: '0 0 14px rgba(6, 182, 212, 0.3)',
-    warning: '0 0 14px rgba(245, 158, 11, 0.3)',
-    success: '0 0 14px rgba(16, 185, 129, 0.3)'
-  };
+  const style = BANNER_STYLES[variant] || BANNER_STYLES.secondary;
 
   return (
     <div
-      className={`alert alert-${variant} py-2 px-3 mb-2 text-center`}
+      className={`rounded-kod-btn border px-3 py-2 mb-2 text-center ${style.box} ${
+        highlight ? style.glow : ''
+      }`}
       role="status"
-      style={highlight && glowMap[variant] ? { boxShadow: glowMap[variant] } : undefined}
     >
-      <div className="fw-bold small text-white">
+      <div className="font-bold text-xs text-white">
         {icon} {title}
       </div>
-      {subtitle && (
-        <small className="text-light opacity-75 d-block" style={{ fontSize: '0.75rem' }}>
-          {subtitle}
-        </small>
-      )}
+      {subtitle && <small className="block text-[11px] text-kod-main/80 mt-0.5">{subtitle}</small>}
     </div>
   );
 };
 
-/**
- * Cartão reutilizável de um combatente (Atacante ou Defensor) durante a fase de rolagem.
- * Exibe nome, arma, animação dos dados, botão de rolar ou ajuste do resultado.
- */
 const CombatantCard = ({
-  role = 'attacker', // 'attacker' | 'defender'
+  role = 'attacker',
   icon,
   name,
   weaponName,
@@ -59,22 +67,31 @@ const CombatantCard = ({
 
   return (
     <article
-      className={`combatant-card ${isAttackerCard ? 'attacker-card' : 'defender-card'} ${className}`.trim()}
+      className={`rounded-xl p-3 bg-gradient-to-br from-kod-card-inner to-kod-card border-2 ${
+        isAttackerCard
+          ? 'border-red-500 shadow-[0_4px_12px_rgba(239,68,68,0.22)]'
+          : 'border-blue-500 shadow-[0_4px_12px_rgba(59,130,246,0.22)]'
+      } ${className}`.trim()}
     >
-      <div className="combatant-header">
-        <span className="combatant-icon">{icon}</span>
-        <h6 className="combatant-name">{name}</h6>
+      <div className="flex items-center gap-2.5 mb-1">
+        <span className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-base shrink-0">
+          {icon}
+        </span>
+        <h6 className="text-sm font-bold text-white m-0 flex-1 truncate">{name}</h6>
       </div>
 
-      {weaponName && <div className="combatant-weapon">{weaponName}</div>}
+      {weaponName && <div className="text-xs text-kod-muted mb-1.5">{weaponName}</div>}
 
       {stats}
 
       {isRolling && (
-        <div className="dice-animation-inline">
-          <div className="dice-rolling-inline">
+        <div className="mt-2.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/35">
+          <div className="flex flex-wrap justify-center gap-2">
             {diceAnimation.map((die, i) => (
-              <span key={`${die}-${i}`} className="die-animated-inline">
+              <span
+                key={`${die}-${i}`}
+                className="min-w-[40px] min-h-[40px] rounded-md bg-white text-zinc-950 text-xl font-extrabold inline-flex items-center justify-center shadow"
+              >
                 {die}
               </span>
             ))}
@@ -83,19 +100,21 @@ const CombatantCard = ({
       )}
 
       {rolled ? (
-        <div className="combatant-result">
+        <div className="mt-2">
           {canAdjust ? (
             <DiceResultAdjuster
               diceArray={diceArray}
               minValue={minDieValue}
               onAdjust={onAdjust}
-              playerRole={isAttackerCard ? 'left' : 'right'}
               localization={localization}
             />
           ) : (
-            <div className="dice-result-inline">
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
               {diceArray.map((die, i) => (
-                <span key={i} className="die-number">
+                <span
+                  key={i}
+                  className="min-w-[42px] min-h-[42px] rounded-lg bg-white text-zinc-950 text-xl font-extrabold inline-flex items-center justify-center shadow-md"
+                >
                   {die}
                 </span>
               ))}
@@ -107,16 +126,18 @@ const CombatantCard = ({
         (canRoll ? (
           <button
             type="button"
-            className="btn-combat-roll-inline"
+            className="kod-btn kod-btn-success w-full mt-2.5 py-2 text-sm font-bold"
             onClick={onRoll}
             disabled={rollDisabled}
           >
-            <span className="combat-btn-icon">🎲</span>
-            <span className="combat-btn-text">{rollLabel}</span>
+            <span aria-hidden="true">🎲</span>
+            <span>{rollLabel}</span>
           </button>
         ) : (
-          <div className="combatant-waiting">
-            <span className="waiting-spinner">⏳</span>
+          <div className="flex items-center justify-center gap-2 py-2.5 text-kod-muted text-xs">
+            <span className="inline-block animate-[spin_2s_linear_infinite]" aria-hidden="true">
+              ⏳
+            </span>
             <span>{waitingText}</span>
           </div>
         ))

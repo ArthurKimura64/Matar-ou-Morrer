@@ -51,164 +51,162 @@ const RoomLobby = ({
   const hasInvite = Boolean(initialRoomCode);
 
   const createCard = (
-    <div key="create" className="col-12 md:col-6 mb-3">
-      <div className="card bg-dark border-light h-100">
-        <div className="card-header bg-primary text-white">
-          <h5 className="mb-0">✨ {localization['UI.Lobby.CreateRoom'] || 'Criar Nova Sala'}</h5>
-        </div>
-        <div className="card-body">
-          <form onSubmit={handleCreateRoom}>
-            <div className="mb-3">
-              <label htmlFor="lobby-room-name" className="form-label text-light small">
-                {localization['UI.Lobby.RoomName'] || 'Nome da Sala'}
-              </label>
-              <input
-                id="lobby-room-name"
-                type="text"
-                className="form-control"
-                value={roomName}
-                onChange={(e) => setRoomName(e.target.value)}
-                placeholder={localization['UI.Lobby.RoomNamePlaceholder'] || 'Ex: Liga da Justiça'}
-                maxLength={50}
-                required
-              />
-            </div>
-            <div className="mb-3">
-              <label htmlFor="lobby-master-name" className="form-label text-light small">
-                {localization['UI.Lobby.YourMasterName'] || 'Seu Nome (Anfitrião)'}
-              </label>
-              <input
-                id="lobby-master-name"
-                type="text"
-                className="form-control"
-                value={masterName}
-                onChange={(e) => setMasterName(e.target.value)}
-                placeholder={localization['UI.Lobby.MasterNamePlaceholder'] || 'Ex: Batman'}
-                maxLength={30}
-                required
-              />
-            </div>
-            <button type="submit" className="btn btn-primary w-100 fw-bold">
-              {localization['UI.Lobby.CreateSala'] || 'Criar Sala'}
-            </button>
-          </form>
-        </div>
+    <article key="create" className="kod-card overflow-hidden flex flex-col">
+      <header className="bg-blue-600/90 px-4 py-3 border-b border-kod-border">
+        <h2 className="text-base font-bold text-white m-0">
+          ✨ {localization['UI.Lobby.CreateRoom'] || 'Criar Nova Sala'}
+        </h2>
+      </header>
+      <div className="p-4 flex-1">
+        <form onSubmit={handleCreateRoom} className="space-y-4">
+          <div>
+            <label htmlFor="lobby-room-name" className="block text-xs font-semibold text-kod-main mb-1">
+              {localization['UI.Lobby.RoomName'] || 'Nome da Sala'}
+            </label>
+            <input
+              id="lobby-room-name"
+              type="text"
+              className="kod-input"
+              value={roomName}
+              onChange={(e) => setRoomName(e.target.value)}
+              placeholder={localization['UI.Lobby.RoomNamePlaceholder'] || 'Ex: Liga da Justiça'}
+              maxLength={50}
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="lobby-master-name" className="block text-xs font-semibold text-kod-main mb-1">
+              {localization['UI.Lobby.YourMasterName'] || 'Seu Nome (Anfitrião)'}
+            </label>
+            <input
+              id="lobby-master-name"
+              type="text"
+              className="kod-input"
+              value={masterName}
+              onChange={(e) => setMasterName(e.target.value)}
+              placeholder={localization['UI.Lobby.MasterNamePlaceholder'] || 'Ex: Batman'}
+              maxLength={30}
+              required
+            />
+          </div>
+          <button type="submit" className="kod-btn kod-btn-primary w-full font-bold">
+            {localization['UI.Lobby.CreateSala'] || 'Criar Sala'}
+          </button>
+        </form>
       </div>
-    </div>
+    </article>
   );
 
   const joinCard = (
-    <div key="join" className="col-12 md:col-6 mb-3">
-      <div className={`card bg-dark ${hasInvite ? 'border-success border-3' : 'border-light'} h-100`}>
-        <div className="card-header bg-success text-white d-flex justify-content-between align-items-center">
-          <h5 className="mb-0">🚪 {localization['UI.Lobby.JoinRoom'] || 'Entrar em Sala'}</h5>
-          {hasInvite && <span className="badge bg-light text-dark">Convite</span>}
-        </div>
-        <div className="card-body">
-          {hasInvite && (
-            <div className="alert alert-success py-2 px-3 small mb-3">
-              🔗 Convite detectado para a sala <strong>{initialRoomCode}</strong>! Confirme seu nome e clique em entrar.
+    <article
+      key="join"
+      className={`kod-card overflow-hidden flex flex-col ${hasInvite ? 'border-2 border-kod-success' : ''}`}
+    >
+      <header className="bg-emerald-600/90 px-4 py-3 border-b border-kod-border flex items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-white m-0">
+          🚪 {localization['UI.Lobby.JoinRoom'] || 'Entrar em Sala'}
+        </h2>
+        {hasInvite && <span className="kod-badge bg-white text-zinc-900">Convite</span>}
+      </header>
+      <div className="p-4 flex-1">
+        {hasInvite && (
+          <div className="rounded-kod-btn border border-kod-success/60 bg-kod-success/15 px-3 py-2 text-xs text-kod-main mb-4">
+            🔗 Convite detectado para a sala <strong>{initialRoomCode}</strong>! Confirme seu nome e clique em
+            entrar.
+          </div>
+        )}
+        <form onSubmit={handleJoinRoom} noValidate className="space-y-4">
+          {joinError && (
+            <div
+              className="rounded-kod-btn border border-kod-danger/60 bg-kod-danger/15 px-3 py-2 text-xs text-kod-main"
+              role="alert"
+            >
+              ⚠️ {joinError}
             </div>
           )}
-          <form onSubmit={handleJoinRoom} noValidate>
-            {joinError && (
-              <div className="alert alert-danger py-2 px-3 small mb-3" role="alert">
-                ⚠️ {joinError}
-              </div>
-            )}
-            <div className="mb-3">
-              <label htmlFor="lobby-room-id" className="form-label text-light small">
-                {localization['UI.Lobby.RoomId'] || 'ID da Sala'}
-              </label>
-              <input
-                id="lobby-room-id"
-                type="text"
-                className="form-control fw-bold"
-                value={roomId}
-                onChange={(e) => {
-                  const value = e.target.value.replace(/\D/g, '').slice(0, 6);
-                  setRoomId(value);
-                  if (joinError) setJoinError('');
-                }}
-                placeholder={localization['UI.Lobby.RoomIdPlaceholder'] || '123456'}
-                maxLength={6}
-                inputMode="numeric"
-                required
-              />
-              <span className="form-text text-muted small">
-                {localization['UI.Lobby.RoomIdHelper'] || 'Digite o código de 6 dígitos da sala'}
-              </span>
-            </div>
-            <div className="mb-3">
-              <label htmlFor="lobby-player-name" className="form-label text-light small">
-                {localization['UI.Lobby.PlayerName'] || 'Seu Nome'}
-              </label>
-              <input
-                id="lobby-player-name"
-                type="text"
-                className="form-control"
-                value={playerName}
-                onChange={(e) => {
-                  setPlayerName(e.target.value);
-                  if (joinError) setJoinError('');
-                }}
-                placeholder={localization['UI.Lobby.YourNamePlaceholder'] || 'Ex: João'}
-                maxLength={30}
-                required
-              />
-            </div>
-            <button type="submit" className="btn btn-success w-100 fw-bold">
-              {localization['UI.Lobby.Join'] || 'Entrar'}
-            </button>
-          </form>
-        </div>
+          <div>
+            <label htmlFor="lobby-room-id" className="block text-xs font-semibold text-kod-main mb-1">
+              {localization['UI.Lobby.RoomId'] || 'ID da Sala'}
+            </label>
+            <input
+              id="lobby-room-id"
+              type="text"
+              className="kod-input font-bold tracking-widest"
+              value={roomId}
+              onChange={(e) => {
+                const value = e.target.value.replace(/\D/g, '').slice(0, 6);
+                setRoomId(value);
+                if (joinError) setJoinError('');
+              }}
+              placeholder={localization['UI.Lobby.RoomIdPlaceholder'] || '123456'}
+              maxLength={6}
+              inputMode="numeric"
+              required
+            />
+            <span className="block text-[11px] text-kod-muted mt-1">
+              {localization['UI.Lobby.RoomIdHelper'] || 'Digite o código de 6 dígitos da sala'}
+            </span>
+          </div>
+          <div>
+            <label htmlFor="lobby-player-name" className="block text-xs font-semibold text-kod-main mb-1">
+              {localization['UI.Lobby.PlayerName'] || 'Seu Nome'}
+            </label>
+            <input
+              id="lobby-player-name"
+              type="text"
+              className="kod-input"
+              value={playerName}
+              onChange={(e) => {
+                setPlayerName(e.target.value);
+                if (joinError) setJoinError('');
+              }}
+              placeholder={localization['UI.Lobby.YourNamePlaceholder'] || 'Ex: João'}
+              maxLength={30}
+              required
+            />
+          </div>
+          <button type="submit" className="kod-btn kod-btn-success w-full font-bold">
+            {localization['UI.Lobby.Join'] || 'Entrar'}
+          </button>
+        </form>
       </div>
-    </div>
+    </article>
   );
 
   return (
-    <section className="container-fluid py-2">
-      <div className="row">
-        <div className="col-12 text-center">
-          <img
-            src="/KillOrDieLogo.png"
-            alt={localization['Begin.Title'] || 'Matar ou Morrer'}
-            className="img-fluid rounded mx-auto d-block my-2"
-            style={{ maxHeight: 'clamp(90px, 18vh, 150px)' }}
-          />
-          <button
-            type="button"
-            className="btn btn-outline-light btn-sm mb-2"
-            onClick={onBack}
-          >
-            {localization['UI.Menu.BackToMenu'] || '← Voltar ao Menu'}
-          </button>
-          <h1 className="text-white h2">{localization['UI.Lobby.SystemTitle'] || 'Sistema de Salas'}</h1>
-          <p className="text-light mb-3">{localization['UI.Lobby.PlayWithFriends'] || 'Jogue com seus amigos!'}</p>
-        </div>
+    <section className="max-w-4xl mx-auto py-4 pb-10">
+      <header className="text-center mb-6">
+        <img
+          src="/KillOrDieLogo.png"
+          alt={localization['Begin.Title'] || 'Matar ou Morrer'}
+          className="mx-auto block rounded-xl my-2 max-h-[clamp(90px,18vh,150px)] w-auto"
+        />
+        <button type="button" className="kod-btn kod-btn-sm kod-btn-outline mb-3" onClick={onBack}>
+          {localization['UI.Menu.BackToMenu'] || '← Voltar ao Menu'}
+        </button>
+        <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">
+          {localization['UI.Lobby.SystemTitle'] || 'Sistema de Salas'}
+        </h1>
+        <p className="text-sm text-kod-muted m-0">
+          {localization['UI.Lobby.PlayWithFriends'] || 'Jogue com seus amigos!'}
+        </p>
+      </header>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {hasInvite ? [joinCard, createCard] : [createCard, joinCard]}
       </div>
 
-      <div className="row justify-content-center">
-        <div className="col-12 md:col-9 lg:col-8">
-          <div className="row">
-            {hasInvite ? [joinCard, createCard] : [createCard, joinCard]}
-          </div>
-
-          <div className="card bg-dark border-warning mt-1">
-            <div className="card-body py-2 px-3 d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
-              <span className="text-warning small fw-bold">
-                👤 {localization['UI.Lobby.ContinueSolo'] || 'Ou continue no modo solo'}
-              </span>
-              <button
-                type="button"
-                className="btn btn-warning btn-sm fw-bold px-3"
-                onClick={onGoSolo || onBack}
-              >
-                {localization['UI.Lobby.CreateSolo'] || 'Criar Personagem Solo'}
-              </button>
-            </div>
-          </div>
-        </div>
+      <div className="kod-card border-kod-warning/60 mt-4 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <span className="text-sm font-bold text-kod-warning">
+          👤 {localization['UI.Lobby.ContinueSolo'] || 'Ou continue no modo solo'}
+        </span>
+        <button
+          type="button"
+          className="kod-btn kod-btn-sm kod-btn-warning px-4"
+          onClick={onGoSolo || onBack}
+        >
+          {localization['UI.Lobby.CreateSolo'] || 'Criar Personagem Solo'}
+        </button>
       </div>
     </section>
   );

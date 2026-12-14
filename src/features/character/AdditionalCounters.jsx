@@ -1,18 +1,13 @@
 import React from 'react';
 import Counter from '../../components/Counter';
 import SquaresCounter from '../../components/SquaresCounter';
-import './AdditionalCounters.css';
 
 const AdditionalCounters = ({ additionalCounters, onCounterChange, localization = {} }) => {
   if (!additionalCounters) return null;
 
-  // Filtra apenas contadores numéricos reais (ignora _notes e textos legados)
   const numericEntries = Object.entries(additionalCounters).filter(
     ([key, data]) =>
-      key !== '_notes' &&
-      typeof data === 'object' &&
-      data !== null &&
-      data.current !== undefined
+      key !== '_notes' && typeof data === 'object' && data !== null && data.current !== undefined
   );
 
   if (numericEntries.length === 0) {
@@ -37,11 +32,15 @@ const AdditionalCounters = ({ additionalCounters, onCounterChange, localization 
   };
 
   return (
-    <section className="mb-3" aria-label={localization['UI.CharacterSheet.AdditionalCounters'] || 'Contadores Especiais'}>
-      <h4 className="text-info text-center mb-3">
+    <section
+      className="my-4"
+      aria-label={localization['UI.CharacterSheet.AdditionalCounters'] || 'Contadores Especiais'}
+    >
+      <h4 className="text-base font-bold text-kod-info text-center mb-3">
         {localization['UI.CharacterSheet.AdditionalCounters'] || 'Contadores Especiais'}
       </h4>
-      <div className="row justify-content-center text-center align-items-start">
+
+      <div className="flex flex-wrap justify-center items-start gap-3 text-center">
         {numericEntries.map(([key, counterData]) => {
           const title = `${counterData.icon || '📊'} ${counterData.label || key}`;
           const isClassic = key === 'vida' || key === 'mortes' || counterData.type === 'classic';
@@ -68,6 +67,7 @@ const AdditionalCounters = ({ additionalCounters, onCounterChange, localization 
               value={counterData.current || 0}
               min={counterData.min || 0}
               max={counterData.max || 10}
+              displayMode="accumulated"
               onChange={(newVal) => handleCounterChange(key, newVal)}
               localization={localization}
             />

@@ -3,22 +3,22 @@ import BaseModal from '../../components/BaseModal';
 import ConfirmModal from '../../components/ConfirmModal';
 import { useRoomContext } from '../../context/RoomContext';
 import { RoomService } from '../../services/roomService';
-import { subscribeAppResume } from "../../utils/appResume"
+import { subscribeAppResume } from '../../utils/appResume';
 import './RoomMapView.css';
 
 const PLAYER_COLORS = [
-  '#ef4444', // vermelho
-  '#3b82f6', // azul
-  '#10b981', // verde
-  '#f59e0b', // amarelo
-  '#a855f7', // roxo
-  '#06b6d4', // ciano
-  '#ec4899', // rosa
-  '#f97316', // laranja
-  '#84cc16', // lima
-  '#6366f1', // índigo
-  '#14b8a6', // turquesa
-  '#e11d48' // carmesim
+  '#ef4444',
+  '#3b82f6',
+  '#10b981',
+  '#f59e0b',
+  '#a855f7',
+  '#06b6d4',
+  '#ec4899',
+  '#f97316',
+  '#84cc16',
+  '#6366f1',
+  '#14b8a6',
+  '#e11d48'
 ];
 
 const MARKER_PRESETS = [
@@ -29,13 +29,17 @@ const MARKER_PRESETS = [
   { icon: '🌀', label: 'Portal', color: '#3b82f6' }
 ];
 
-const MAX_STAGE_WIDTH = 3840;
 const MAX_RELATIVE_ZOOM = 5.5;
 const DRAG_BROADCAST_INTERVAL_MS = 75;
-const BOARD_DOT_WIDTH_RATIO = 0.0115; // diâmetro proporcional a 1 bolinha do tabuleiro
+const BOARD_DOT_WIDTH_RATIO = 0.0115;
 const BASE_DISC_CSS_PX = 24;
 
-// ==================== UTILITÁRIOS PUROS ====================
+// Limita a camada CSS para evitar estouro de memória de textura (quadrados pretos) em GPUs mobile
+function getMaxStageWidth() {
+  if (typeof window === 'undefined') return 1440;
+  const isCompactDevice = window.innerWidth <= 900 || (window.devicePixelRatio || 1) >= 2.5;
+  return isCompactDevice ? 1024 : 1600;
+}
 
 function clamp(val, min, max) {
   return Math.max(min, Math.min(max, val));
@@ -74,15 +78,15 @@ function getEffectiveBoardSize({ boardSize, rotation }) {
 
 function computeFitScale({ viewportWidth, viewportHeight, boardSize, rotation }) {
   if (!viewportWidth || !viewportHeight || !boardSize.width || !boardSize.height) {
-    return 0.4;
+    return 0.5;
   }
   const { width, height } = getEffectiveBoardSize({ boardSize, rotation });
-  return clamp(Math.min(viewportWidth / width, viewportHeight / height), 0.08, 2);
+  return clamp(Math.min(viewportWidth / width, viewportHeight / height), 0.15, 2.5);
 }
 
 function clampCameraToBounds({ tx, ty, scale, rotation }, { viewportWidth, viewportHeight, boardSize }) {
   const fitScale = computeFitScale({ viewportWidth, viewportHeight, boardSize, rotation });
-  const maxScale = Math.max(fitScale * MAX_RELATIVE_ZOOM, 2.2);
+  const maxScale = Math.max(fitScale * MAX_RELATIVE_ZOOM, 2.4);
   const clampedScale = clamp(scale, fitScale, maxScale);
 
   const { width: effWidth, height: effHeight } = getEffectiveBoardSize({ boardSize, rotation });
@@ -124,27 +128,27 @@ const MapIcon = memo(({ name }) => {
   switch (name) {
     case 'minus':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <line x1="5" y1="12" x2="19" y2="12" />
         </svg>
       );
     case 'plus':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <line x1="12" y1="5" x2="12" y2="19" />
           <line x1="5" y1="12" x2="19" y2="12" />
         </svg>
       );
     case 'rotate':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <path d="M21 12a9 9 0 1 1-2.64-6.36" />
           <polyline points="21 3 21 9 15 9" />
         </svg>
       );
     case 'focusMe':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <circle cx="12" cy="12" r="7" />
           <circle cx="12" cy="12" r="2" fill="currentColor" />
           <line x1="12" y1="2" x2="12" y2="5" />
@@ -155,21 +159,21 @@ const MapIcon = memo(({ name }) => {
       );
     case 'lock':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
           <path d="M7 11V7a5 5 0 0 1 10 0v4" />
         </svg>
       );
     case 'unlock':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
           <path d="M7 11V7a5 5 0 0 1 9.9-1" />
         </svg>
       );
     case 'pinPlus':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
           <line x1="12" y1="7" x2="12" y2="13" />
           <line x1="9" y1="10" x2="15" y2="10" />
@@ -177,7 +181,7 @@ const MapIcon = memo(({ name }) => {
       );
     case 'expand':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <polyline points="15 3 21 3 21 9" />
           <polyline points="9 21 3 21 3 15" />
           <line x1="21" y1="3" x2="14" y2="10" />
@@ -186,7 +190,7 @@ const MapIcon = memo(({ name }) => {
       );
     case 'shrink':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <polyline points="4 14 10 14 10 20" />
           <polyline points="20 10 14 10 14 4" />
           <line x1="14" y1="10" x2="21" y2="3" />
@@ -195,7 +199,7 @@ const MapIcon = memo(({ name }) => {
       );
     case 'more':
       return (
-        <svg aria-hidden="true" {...props}>
+        <svg {...props}>
           <circle cx="5" cy="12" r="1.5" fill="currentColor" />
           <circle cx="12" cy="12" r="1.5" fill="currentColor" />
           <circle cx="19" cy="12" r="1.5" fill="currentColor" />
@@ -205,6 +209,8 @@ const MapIcon = memo(({ name }) => {
       return null;
   }
 });
+
+MapIcon.displayName = 'MapIcon';
 
 const MapToken = memo(
   ({
@@ -275,6 +281,11 @@ const MapToken = memo(
   }
 );
 
+MapToken.displayName = 'MapToken';
+
+const DOCK_BTN_CLASS =
+  'h-8 min-w-8 px-1.5 rounded-lg border-0 bg-transparent text-slate-200 inline-flex items-center justify-center hover:bg-white/15 hover:text-white transition-colors';
+
 // ==================== COMPONENTE PRINCIPAL ====================
 
 const RoomMapView = ({
@@ -284,8 +295,10 @@ const RoomMapView = ({
   matchStatus: matchStatusProp,
   matchStartedAt: matchStartedAtProp,
   roomRealtime: roomRealtimeProp,
+  isMaster: isMasterProp,
   onShowToast: onShowToastProp,
   isActive = true,
+  fillContainer = false,
   imageUrl = '/MapBoard.webp'
 }) => {
   const ctx = useRoomContext();
@@ -296,17 +309,18 @@ const RoomMapView = ({
   const matchStartedAt =
     matchStartedAtProp !== undefined ? matchStartedAtProp : (ctx?.roomData?.match_started_at ?? null);
   const roomRealtime = roomRealtimeProp ?? ctx?.roomRealtime;
+  const isMaster = isMasterProp !== undefined ? isMasterProp : (ctx?.isMaster ?? false);
   const onShowToast = onShowToastProp ?? ctx?.showToast;
 
   const viewportRef = useRef(null);
   const stageRef = useRef(null);
   const zoomReadoutRef = useRef(null);
 
-  const [boardSize, setBoardSize] = useState({ width: 2400, height: 1800 });
+  const [boardSize, setBoardSize] = useState({ width: 1200, height: 900 });
   const boardSizeRef = useRef(boardSize);
   boardSizeRef.current = boardSize;
 
-  const cameraRef = useRef({ tx: 0, ty: 0, scale: 0.4, rotation: 0, fitScale: 0.4 });
+  const cameraRef = useRef({ tx: 0, ty: 0, scale: 0.6, rotation: 0, fitScale: 0.6 });
 
   const [isPanning, setIsPanning] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -318,14 +332,12 @@ const RoomMapView = ({
   const [pingedPlayerId, setPingedPlayerId] = useState(null);
   const [remoteMovers, setRemoteMovers] = useState({});
 
-  // Modais
   const [showAddMarker, setShowAddMarker] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [newMarkerLabel, setNewMarkerLabel] = useState('Criatura');
   const [newMarkerIcon, setNewMarkerIcon] = useState('👾');
   const [newMarkerColor, setNewMarkerColor] = useState('#a855f7');
 
-  // Estado carregado da tabela isolada room_map_state
   const [mapState, setMapState] = useState({ players: {}, markers: [] });
   const draggingRef = useRef(null);
   const [draggingKey, setDraggingKey] = useState(null);
@@ -333,7 +345,6 @@ const RoomMapView = ({
   const moverTimersRef = useRef({});
   const pingTimerRef = useRef(null);
 
-  // Ponteiros ativos na viewport (pan, pinça e detecção de duplo clique/toque)
   const pointersRef = useRef(new Map());
   const pinchStartRef = useRef(null);
   const panStartRef = useRef(null);
@@ -355,7 +366,6 @@ const RoomMapView = ({
     }
   }, [roomId]);
 
-  // Carrega ao abrir a aba do mapa e recarrega automaticamente quando uma nova partida inicia
   useEffect(() => {
     if (isActive) {
       loadMapState();
@@ -363,7 +373,6 @@ const RoomMapView = ({
   }, [isActive, loadMapState]);
 
   const prevMatchStartedAtRef = useRef(matchStartedAt);
-
   useEffect(() => {
     if (matchStartedAt && matchStartedAt !== prevMatchStartedAtRef.current) {
       setSelectedMarkerId(null);
@@ -373,13 +382,12 @@ const RoomMapView = ({
   }, [matchStartedAt, loadMapState]);
 
   useEffect(() => {
-  if (!isActive) return
-  return subscribeAppResume(() => {
-    loadMapState()
-  })
-}, [isActive, loadMapState])
+    if (!isActive) return;
+    return subscribeAppResume(() => {
+      loadMapState();
+    });
+  }, [isActive, loadMapState]);
 
-  // Limpa timers pendentes ao desmontar
   useEffect(() => {
     return () => {
       Object.values(moverTimersRef.current).forEach(clearTimeout);
@@ -418,18 +426,14 @@ const RoomMapView = ({
     });
   }, []);
 
-  // Escuta movimentos ao vivo via Broadcast do canal único da sala
   useEffect(() => {
     const unsubscribe = roomRealtime?.subscribeMap?.((payload) => {
       if (!payload?.action) return;
 
       if (payload.action === 'move_player' && payload.playerId) {
         const key = `player:${payload.playerId}`;
-        if (payload.isFinal) {
-          clearRemoteMover(key);
-        } else if (payload.moverName) {
-          registerRemoteMover(key, payload.moverName);
-        }
+        if (payload.isFinal) clearRemoteMover(key);
+        else if (payload.moverName) registerRemoteMover(key, payload.moverName);
         setMapState((prev) => ({
           ...prev,
           players: {
@@ -439,11 +443,8 @@ const RoomMapView = ({
         }));
       } else if (payload.action === 'move_marker' && payload.id) {
         const key = `marker:${payload.id}`;
-        if (payload.isFinal) {
-          clearRemoteMover(key);
-        } else if (payload.moverName) {
-          registerRemoteMover(key, payload.moverName);
-        }
+        if (payload.isFinal) clearRemoteMover(key);
+        else if (payload.moverName) registerRemoteMover(key, payload.moverName);
         setMapState((prev) => ({
           ...prev,
           markers: prev.markers.map((m) => (m.id === payload.id ? { ...m, x: payload.x, y: payload.y } : m))
@@ -475,13 +476,13 @@ const RoomMapView = ({
     cameraRef.current = next;
 
     if (stage) {
-      // Escala proporcional à bolinha real do tabuleiro, com piso/teto suave na tela
       const boardDotPx = size.width * BOARD_DOT_WIDTH_RATIO;
       const naturalScreenPx = boardDotPx * next.scale;
       const clampedScreenPx = clamp(naturalScreenPx, 11, 34);
       const tokenScale = clampedScreenPx / BASE_DISC_CSS_PX / Math.max(next.scale, 0.05);
 
-      stage.style.transform = `translate3d(${next.tx}px, ${next.ty}px, 0) scale(${next.scale}) rotate(${next.rotation}deg)`;
+      // Usa translate() 2D + scale() para reduzir pressão de textura na GPU mobile
+      stage.style.transform = `translate(${next.tx.toFixed(1)}px, ${next.ty.toFixed(1)}px) scale(${next.scale.toFixed(4)}) rotate(${next.rotation}deg)`;
       stage.style.setProperty('--map-inv-rot', `${-next.rotation}deg`);
       stage.style.setProperty('--map-token-scale', tokenScale.toFixed(4));
     }
@@ -511,7 +512,18 @@ const RoomMapView = ({
     [applyCamera]
   );
 
-  // Reajusta limites ao redimensionar a janela ou entrar/sair da tela cheia
+  // Reajusta quando o mapa fica visível ou muda entre Tela Cheia / Dividido
+  useEffect(() => {
+    if (!isActive) return;
+    const raf = requestAnimationFrame(() => {
+      const prev = cameraRef.current;
+      const wasAtMin = prev.fitScale > 0 && prev.scale <= prev.fitScale * 1.03;
+      if (wasAtMin) fitMapToViewport(prev.rotation);
+      else applyCamera(prev);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isActive, fillContainer, isExpanded, applyCamera, fitMapToViewport]);
+
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -519,12 +531,9 @@ const RoomMapView = ({
     const syncViewportResize = () => {
       if (!vp.clientWidth || !vp.clientHeight) return;
       const prev = cameraRef.current;
-      const wasAtMinZoom = prev.fitScale > 0 && prev.scale <= prev.fitScale * 1.02;
-      if (wasAtMinZoom) {
-        fitMapToViewport(prev.rotation);
-      } else {
-        applyCamera(prev);
-      }
+      const wasAtMinZoom = prev.fitScale > 0 && prev.scale <= prev.fitScale * 1.03;
+      if (wasAtMinZoom) fitMapToViewport(prev.rotation);
+      else applyCamera(prev);
     };
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -549,9 +558,10 @@ const RoomMapView = ({
   const handleImageLoad = useCallback(
     (e) => {
       const img = e.currentTarget;
-      const natW = img.naturalWidth || 2400;
-      const natH = img.naturalHeight || 1800;
-      const ratio = natW > MAX_STAGE_WIDTH ? MAX_STAGE_WIDTH / natW : 1;
+      const natW = img.naturalWidth || 1600;
+      const natH = img.naturalHeight || 1200;
+      const maxWidth = getMaxStageWidth();
+      const ratio = natW > maxWidth ? maxWidth / natW : 1;
       const nextSize = {
         width: Math.round(natW * ratio),
         height: Math.round(natH * ratio)
@@ -563,7 +573,6 @@ const RoomMapView = ({
     [fitMapToViewport]
   );
 
-  // Zoom com roda do mouse focado no cursor
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -576,7 +585,7 @@ const RoomMapView = ({
       const cx = e.clientX - (rect.left + rect.width / 2);
       const cy = e.clientY - (rect.top + rect.height / 2);
 
-      const maxScale = Math.max(prev.fitScale * MAX_RELATIVE_ZOOM, 2.2);
+      const maxScale = Math.max(prev.fitScale * MAX_RELATIVE_ZOOM, 2.4);
       const nextScale = clamp(prev.scale * factor, prev.fitScale, maxScale);
       const scaleRatio = nextScale / prev.scale;
 
@@ -595,7 +604,7 @@ const RoomMapView = ({
   const handleZoomBy = useCallback(
     (factor) => {
       const prev = cameraRef.current;
-      const maxScale = Math.max(prev.fitScale * MAX_RELATIVE_ZOOM, 2.2);
+      const maxScale = Math.max(prev.fitScale * MAX_RELATIVE_ZOOM, 2.4);
       const nextScale = clamp(prev.scale * factor, prev.fitScale, maxScale);
       const scaleRatio = nextScale / prev.scale;
 
@@ -631,7 +640,6 @@ const RoomMapView = ({
     });
   }, [applyCamera]);
 
-  // Centraliza a câmera no pino do jogador atual com pulso de localização
   const handleFocusMyPin = useCallback(() => {
     if (!currentPlayer?.id) return;
     const myIdx = visiblePlayers.findIndex((p) => p.id === currentPlayer.id);
@@ -664,7 +672,7 @@ const RoomMapView = ({
     pingTimerRef.current = setTimeout(() => setPingedPlayerId(null), 1500);
   }, [currentPlayer?.id, visiblePlayers, mapState.players, applyCamera]);
 
-  // ==================== PAN, PINÇA E DUPLO CLIQUE/TOQUE ====================
+  // ==================== PAN, PINÇA E DUPLO TOQUE ====================
 
   const handleViewportPointerDown = useCallback((e) => {
     if (draggingRef.current) return;
@@ -716,7 +724,7 @@ const RoomMapView = ({
         const curMidX = (pts[0].x + pts[1].x) / 2 - (rect.left + rect.width / 2);
         const curMidY = (pts[0].y + pts[1].y) / 2 - (rect.top + rect.height / 2);
 
-        const maxScale = Math.max(prev.fitScale * MAX_RELATIVE_ZOOM, 2.2);
+        const maxScale = Math.max(prev.fitScale * MAX_RELATIVE_ZOOM, 2.4);
         const nextScale = clamp(start.scale * (dist / start.dist), prev.fitScale, maxScale);
         const ratio = nextScale / start.scale;
 
@@ -766,7 +774,6 @@ const RoomMapView = ({
         setIsPanning(false);
       }
 
-      // Duplo clique / duplo toque no fundo para aproximar (2.6x) ou voltar a 100%
       if (wasCleanTap && e.type === 'pointerup') {
         const now = Date.now();
         const prevTap = lastTapRef.current;
@@ -803,7 +810,7 @@ const RoomMapView = ({
     [applyCamera, fitMapToViewport]
   );
 
-  // ==================== ARRASTE DE PINOS E MARCADORES ====================
+  // ==================== ARRASTE OTIMIZADO DE PINOS (DOM DIRETO) ====================
 
   const handleTokenPointerDown = useCallback(
     (e, kind, id, startX, startY) => {
@@ -812,10 +819,12 @@ const RoomMapView = ({
       setShowMoreMenu(false);
       setSelectedMarkerId(kind === 'marker' ? id : null);
 
-      e.currentTarget.setPointerCapture(e.pointerId);
+      const targetEl = e.currentTarget;
+      targetEl.setPointerCapture(e.pointerId);
       draggingRef.current = {
         kind,
         id,
+        el: targetEl,
         pointerId: e.pointerId,
         startClientX: e.clientX,
         startClientY: e.clientY,
@@ -861,16 +870,10 @@ const RoomMapView = ({
       drag.currentX = nextX;
       drag.currentY = nextY;
 
-      if (drag.kind === 'player') {
-        setMapState((prev) => ({
-          ...prev,
-          players: { ...prev.players, [drag.id]: { x: nextX, y: nextY } }
-        }));
-      } else {
-        setMapState((prev) => ({
-          ...prev,
-          markers: prev.markers.map((m) => (m.id === drag.id ? { ...m, x: nextX, y: nextY } : m))
-        }));
+      // Move direto no DOM sem disparar 60-120 re-renders por segundo no React
+      if (drag.el) {
+        drag.el.style.left = `${nextX}%`;
+        drag.el.style.top = `${nextY}%`;
       }
 
       const now = Date.now();
@@ -899,6 +902,20 @@ const RoomMapView = ({
       if (!drag.moved) return;
 
       const { kind, id, currentX, currentY } = drag;
+
+      // Grava 1 única vez no estado React ao soltar
+      if (kind === 'player') {
+        setMapState((prev) => ({
+          ...prev,
+          players: { ...prev.players, [id]: { x: currentX, y: currentY } }
+        }));
+      } else {
+        setMapState((prev) => ({
+          ...prev,
+          markers: prev.markers.map((m) => (m.id === id ? { ...m, x: currentX, y: currentY } : m))
+        }));
+      }
+
       const action = kind === 'player' ? 'move_player' : 'move_marker';
       const payload =
         kind === 'player' ? { playerId: id, x: currentX, y: currentY } : { id, x: currentX, y: currentY };
@@ -913,7 +930,7 @@ const RoomMapView = ({
     [roomId, roomRealtime, onShowToast]
   );
 
-  // ==================== MARCADORES EXTRAS & RESET ====================
+  // ==================== MARCADORES & LIMPEZA (ANFITRIÃO) ====================
 
   const handleCreateMarker = useCallback(
     async (e) => {
@@ -971,22 +988,58 @@ const RoomMapView = ({
 
   const stopControlsPointer = useCallback((e) => e.stopPropagation(), []);
 
+  const viewportSizeClass = isExpanded
+    ? 'fixed inset-0 w-screen h-dvh rounded-none border-0 z-[30]'
+    : fillContainer
+    ? 'w-full h-full min-h-[220px] rounded-xl border border-kod-border'
+    : 'map-viewport-normal rounded-xl border border-kod-border';
+
   return (
-    <section aria-label="Mapa interativo da sala">
+    <section className={fillContainer ? 'h-full w-full' : 'w-full'} aria-label="Mapa interativo da sala">
       <div
         ref={viewportRef}
-        className={`map-viewport ${isPanning ? 'is-panning' : ''} ${isExpanded ? 'is-expanded' : ''}`}
+        className={`map-viewport ${isPanning ? 'is-panning' : ''} ${viewportSizeClass}`}
         onPointerDown={handleViewportPointerDown}
         onPointerMove={handleViewportPointerMove}
         onPointerUp={handleViewportPointerUp}
         onPointerCancel={handleViewportPointerUp}
       >
-        {/* Cápsula Única de Controles (Base Central) */}
-        <div className="map-dock-wrap" onPointerDown={stopControlsPointer} onWheel={stopControlsPointer}>
-          <div className="map-dock" role="toolbar" aria-label="Controles do mapa">
+        {/* Botão claro para sair da Tela Cheia (Mobile e Desktop) */}
+        {isExpanded && (
+          <div
+            className="absolute right-3 z-40 pointer-events-auto"
+            style={{ top: 'max(12px, env(safe-area-inset-top, 12px))' }}
+            onPointerDown={stopControlsPointer}
+          >
             <button
               type="button"
-              className="map-dock-btn"
+              onClick={() => {
+                setShowMoreMenu(false);
+                setIsExpanded(false);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950/90 border border-white/35 text-white text-xs sm:text-sm font-bold shadow-2xl backdrop-blur-md hover:bg-red-600/90 hover:border-red-300 active:scale-95 transition-all"
+              aria-label="Sair da tela cheia"
+            >
+              <span aria-hidden="true">✕</span>
+              <span>Sair da Tela Cheia</span>
+            </button>
+          </div>
+        )}
+
+        {/* Cápsula Única de Controles */}
+        <div
+          className={`map-dock-wrap ${isExpanded ? 'is-expanded-mobile' : ''}`}
+          onPointerDown={stopControlsPointer}
+          onWheel={stopControlsPointer}
+        >
+          <div
+            className="inline-flex items-center gap-0.5 p-1 rounded-xl bg-zinc-950/85 border border-white/15 backdrop-blur-md shadow-2xl"
+            role="toolbar"
+            aria-label="Controles do mapa"
+          >
+            <button
+              type="button"
+              className={DOCK_BTN_CLASS}
               onClick={() => handleZoomBy(0.8)}
               title="Diminuir zoom"
               aria-label="Diminuir zoom"
@@ -997,7 +1050,7 @@ const RoomMapView = ({
             <button
               ref={zoomReadoutRef}
               type="button"
-              className="map-dock-btn map-dock-zoom-readout"
+              className={`${DOCK_BTN_CLASS} min-w-11 text-xs font-bold tabular-nums text-white`}
               onClick={() => fitMapToViewport()}
               title="Clique para centralizar o mapa na tela"
               aria-label="Centralizar mapa"
@@ -1007,7 +1060,7 @@ const RoomMapView = ({
 
             <button
               type="button"
-              className="map-dock-btn"
+              className={DOCK_BTN_CLASS}
               onClick={() => handleZoomBy(1.25)}
               title="Aumentar zoom"
               aria-label="Aumentar zoom"
@@ -1015,11 +1068,11 @@ const RoomMapView = ({
               <MapIcon name="plus" />
             </button>
 
-            <span className="map-dock-divider" aria-hidden="true" />
+            <span className="w-px h-5 mx-0.5 bg-white/15 shrink-0" aria-hidden="true" />
 
             <button
               type="button"
-              className="map-dock-btn"
+              className={DOCK_BTN_CLASS}
               onClick={handleRotateBy90}
               title="Girar mapa 90°"
               aria-label="Girar mapa 90 graus"
@@ -1029,7 +1082,7 @@ const RoomMapView = ({
 
             <button
               type="button"
-              className="map-dock-btn"
+              className={DOCK_BTN_CLASS}
               onClick={handleFocusMyPin}
               title="Ir para o meu pino"
               aria-label="Ir para o meu pino"
@@ -1037,11 +1090,11 @@ const RoomMapView = ({
               <MapIcon name="focusMe" />
             </button>
 
-            <span className="map-dock-divider" aria-hidden="true" />
+            <span className="w-px h-5 mx-0.5 bg-white/15 shrink-0" aria-hidden="true" />
 
             <button
               type="button"
-              className={`map-dock-btn ${pinsLocked ? 'is-warning' : ''}`}
+              className={`${DOCK_BTN_CLASS} ${pinsLocked ? 'bg-amber-500/25 text-amber-400' : ''}`}
               onClick={() => setPinsLocked((prev) => !prev)}
               title={
                 pinsLocked
@@ -1055,7 +1108,7 @@ const RoomMapView = ({
 
             <button
               type="button"
-              className="map-dock-btn is-add"
+              className={`${DOCK_BTN_CLASS} text-emerald-400 hover:bg-emerald-500/20 hover:text-emerald-300`}
               onClick={() => {
                 setShowMoreMenu(false);
                 setShowAddMarker(true);
@@ -1066,11 +1119,11 @@ const RoomMapView = ({
               <MapIcon name="pinPlus" />
             </button>
 
-            <span className="map-dock-divider" aria-hidden="true" />
+            <span className="w-px h-5 mx-0.5 bg-white/15 shrink-0" aria-hidden="true" />
 
             <button
               type="button"
-              className={`map-dock-btn ${isExpanded ? 'is-active' : ''}`}
+              className={`${DOCK_BTN_CLASS} ${isExpanded ? 'bg-kod-accent/20 text-kod-accent' : ''}`}
               onClick={() => {
                 setShowMoreMenu(false);
                 setIsExpanded((prev) => !prev);
@@ -1083,7 +1136,7 @@ const RoomMapView = ({
 
             <button
               type="button"
-              className={`map-dock-btn ${showMoreMenu ? 'is-active' : ''}`}
+              className={`${DOCK_BTN_CLASS} ${showMoreMenu ? 'bg-kod-accent/20 text-kod-accent' : ''}`}
               onClick={() => setShowMoreMenu((prev) => !prev)}
               title="Mais opções"
               aria-label="Mais opções do mapa"
@@ -1093,11 +1146,10 @@ const RoomMapView = ({
           </div>
 
           {showMoreMenu && (
-            <div className="map-popover-menu d-flex flex-column gap-1">
+            <div className="map-popover-wrap w-52 rounded-xl bg-zinc-950/95 border border-white/20 p-2 backdrop-blur-md shadow-2xl flex flex-col gap-1.5">
               <button
                 type="button"
-                className="btn btn-sm btn-outline-light w-100"
-                style={{ fontSize: '0.75rem' }}
+                className="kod-btn kod-btn-sm kod-btn-outline w-full text-xs"
                 onClick={() => {
                   setShowLabels((prev) => !prev);
                   setShowMoreMenu(false);
@@ -1106,29 +1158,31 @@ const RoomMapView = ({
                 {showLabels ? '🏷️ Ocultar nomes nos pinos' : '🏷️ Mostrar nomes nos pinos'}
               </button>
 
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-danger w-100"
-                style={{ fontSize: '0.75rem' }}
-                onClick={() => {
-                  setShowMoreMenu(false);
-                  setShowResetConfirm(true);
-                }}
-              >
-                🧹 Limpar pinos e marcadores
-              </button>
+              {isMaster && (
+                <button
+                  type="button"
+                  className="kod-btn kod-btn-sm kod-btn-outline border-kod-danger text-kod-danger hover:bg-kod-danger/15 w-full text-xs"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowResetConfirm(true);
+                  }}
+                >
+                  🧹 Limpar pinos e marcadores
+                </button>
+              )}
             </div>
           )}
         </div>
 
         {/* Palco do Tabuleiro */}
         {imageError ? (
-          <div className="text-center p-4 text-light" style={{ maxWidth: '420px' }}>
-            <div style={{ fontSize: '2.5rem' }}>🗺️</div>
-            <h6 className="fw-bold text-warning mt-2">Imagem do mapa não encontrada</h6>
-            <p className="small text-muted mb-0">
-              Salve a imagem do tabuleiro em <code>public/MapBoard.webp</code> (ou ajuste a prop{' '}
-              <code>imageUrl</code>) para visualizar o mapa aqui.
+          <div className="text-center p-5 text-kod-main max-w-md">
+            <div className="text-4xl" aria-hidden="true">
+              🗺️
+            </div>
+            <h3 className="text-sm font-bold text-kod-warning mt-2 mb-1">Imagem do mapa não encontrada</h3>
+            <p className="text-xs text-kod-muted m-0">
+              Salve a imagem do tabuleiro em <code>public/MapBoard.webp</code> para visualizar o mapa aqui.
             </p>
           </div>
         ) : (
@@ -1142,6 +1196,7 @@ const RoomMapView = ({
               alt="Mapa Kill or Die"
               className="map-board-image"
               draggable={false}
+              decoding="async"
               onLoad={handleImageLoad}
               onError={() => setImageError(true)}
             />
@@ -1225,26 +1280,30 @@ const RoomMapView = ({
           <>
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="kod-btn kod-btn-sm kod-btn-secondary"
               onClick={() => setShowAddMarker(false)}
             >
               Cancelar
             </button>
-            <button type="submit" form="add-map-marker-form" className="btn btn-success btn-sm fw-bold px-3">
+            <button
+              type="submit"
+              form="add-map-marker-form"
+              className="kod-btn kod-btn-sm kod-btn-success font-bold px-3"
+            >
               ➕ Adicionar
             </button>
           </>
         }
       >
-        <form id="add-map-marker-form" onSubmit={handleCreateMarker}>
-          <div className="mb-3">
-            <label className="form-label text-light small">Atalhos rápidos</label>
-            <div className="d-flex flex-wrap gap-1">
+        <form id="add-map-marker-form" onSubmit={handleCreateMarker} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-kod-main mb-1.5">Atalhos rápidos</label>
+            <div className="flex flex-wrap gap-1.5">
               {MARKER_PRESETS.map((preset) => (
                 <button
                   key={preset.label}
                   type="button"
-                  className="btn btn-sm btn-outline-light"
+                  className="kod-btn kod-btn-sm kod-btn-outline text-xs"
                   onClick={() => {
                     setNewMarkerIcon(preset.icon);
                     setNewMarkerLabel(preset.label);
@@ -1257,28 +1316,28 @@ const RoomMapView = ({
             </div>
           </div>
 
-          <div className="row g-2 mb-3">
-            <div className="col-3">
-              <label htmlFor="marker-icon-input" className="form-label text-light small">
+          <div className="grid grid-cols-4 gap-2">
+            <div>
+              <label htmlFor="marker-icon-input" className="block text-xs font-semibold text-kod-main mb-1">
                 Ícone
               </label>
               <input
                 id="marker-icon-input"
                 type="text"
-                className="form-control form-control-sm text-center"
+                className="kod-input py-1.5 text-center"
                 value={newMarkerIcon}
                 onChange={(e) => setNewMarkerIcon(e.target.value)}
                 maxLength={4}
               />
             </div>
-            <div className="col-9">
-              <label htmlFor="marker-label-input" className="form-label text-light small">
+            <div className="col-span-3">
+              <label htmlFor="marker-label-input" className="block text-xs font-semibold text-kod-main mb-1">
                 Nome do Marcador
               </label>
               <input
                 id="marker-label-input"
                 type="text"
-                className="form-control form-control-sm"
+                className="kod-input py-1.5"
                 value={newMarkerLabel}
                 onChange={(e) => setNewMarkerLabel(e.target.value)}
                 placeholder="Ex: Zumbi 1, Torreta..."
@@ -1289,21 +1348,18 @@ const RoomMapView = ({
           </div>
 
           <div>
-            <label className="form-label text-light small">Cor</label>
-            <div className="d-flex flex-wrap gap-2">
+            <label className="block text-xs font-semibold text-kod-main mb-1.5">Cor</label>
+            <div className="flex flex-wrap gap-2">
               {PLAYER_COLORS.slice(0, 8).map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => setNewMarkerColor(c)}
                   aria-label={`Cor ${c}`}
+                  className="w-7 h-7 rounded-full cursor-pointer transition-transform hover:scale-105"
                   style={{
-                    width: '28px',
-                    height: '28px',
-                    borderRadius: '50%',
                     backgroundColor: c,
-                    border: newMarkerColor === c ? '3px solid #ffffff' : '1px solid rgba(255,255,255,0.3)',
-                    cursor: 'pointer'
+                    border: newMarkerColor === c ? '3px solid #ffffff' : '1px solid rgba(255,255,255,0.3)'
                   }}
                 />
               ))}
@@ -1326,4 +1382,4 @@ const RoomMapView = ({
   );
 };
 
-export default RoomMapView;
+export default memo(RoomMapView);

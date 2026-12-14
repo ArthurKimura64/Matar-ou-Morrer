@@ -1,15 +1,12 @@
 /* ==========================================================================
-   TABULEIRO INTERATIVO 1.5 — PROPORCIONAL, CORES FIXAS & INDICADOR AO VIVO
+   TABULEIRO INTERATIVO — CORREÇÃO DE GPU MOBILE & DOCK NO TOPO NO DESKTOP
    ========================================================================== */
 
 .map-viewport {
   position: relative;
   width: 100%;
-  height: clamp(460px, 76dvh, 860px);
   overflow: hidden;
   overscroll-behavior: contain;
-  border-radius: 14px;
-  border: 1.5px solid var(--kod-border-subtle);
   background: radial-gradient(circle at center, #0e121a 0%, #050608 100%);
   display: flex;
   align-items: center;
@@ -20,14 +17,50 @@
   cursor: grab;
 }
 
-.map-viewport.is-expanded {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100dvh;
-  border-radius: 0;
-  border: none;
-  z-index: 1030;
+.map-viewport-normal {
+  height: calc(100dvh - 185px);
+  min-height: 360px;
+}
+
+@media (min-width: 768px) {
+  .map-viewport-normal {
+    height: clamp(480px, 76dvh, 860px);
+  }
+}
+
+/* Mobile: dock embaixo (alcance do polegar) | Desktop: dock no topo (livre da cápsula de dados inferior esquerda) */
+.map-dock-wrap {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  z-index: 25;
+  pointer-events: auto;
+  max-width: calc(100% - 16px);
+}
+
+.map-dock-wrap.is-expanded-mobile {
+  bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+}
+
+.map-popover-wrap {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  right: 0;
+  z-index: 35;
+}
+
+@media (min-width: 768px) {
+  .map-dock-wrap,
+  .map-dock-wrap.is-expanded-mobile {
+    top: 12px;
+    bottom: auto;
+  }
+
+  .map-popover-wrap {
+    top: calc(100% + 10px);
+    bottom: auto;
+  }
 }
 
 .map-viewport.is-panning {
@@ -44,11 +77,9 @@
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 6px;
   pointer-events: none;
   user-select: none;
   -webkit-user-drag: none;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.8);
 }
 
 .map-overlay-layer {
@@ -57,109 +88,14 @@
   pointer-events: none;
 }
 
-/* ===== Cápsula Única de Controles (Base Central) ===== */
-.map-dock-wrap {
-  position: absolute;
-  bottom: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 25;
-  pointer-events: auto;
-  max-width: calc(100% - 16px);
-}
-
-.map-dock {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-  background: rgba(12, 14, 20, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 12px;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
-}
-
-.map-dock-divider {
-  width: 1px;
-  height: 20px;
-  margin: 0 3px;
-  background: rgba(255, 255, 255, 0.14);
-  flex-shrink: 0;
-}
-
-.map-dock-btn {
-  height: 32px;
-  min-width: 32px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: #e2e8f0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.map-dock-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-}
-
-.map-dock-btn.is-active {
-  background: rgba(var(--kod-accent-rgb, 102, 204, 255), 0.22);
-  color: var(--kod-accent-color, #66ccff);
-}
-
-.map-dock-btn.is-warning {
-  background: rgba(245, 158, 11, 0.22);
-  color: #fbbf24;
-}
-
-.map-dock-btn.is-add {
-  color: #34d399;
-}
-
-.map-dock-btn.is-add:hover {
-  background: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
-}
-
-.map-dock-zoom-readout {
-  min-width: 46px;
-  font-size: 0.74rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
-  color: #f8fafc;
-}
-
-.map-popover-menu {
-  position: absolute;
-  bottom: calc(100% + 10px);
-  right: 0;
-  width: 196px;
-  background: rgba(14, 16, 22, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
-  padding: 8px;
-  backdrop-filter: blur(12px);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.78);
-  z-index: 35;
-}
-
-/* ===== Pinos Proporcionais ao Tabuleiro ===== */
 .map-token {
   position: absolute;
   pointer-events: auto;
-  padding: 8px; /* área de toque confortável sem aumentar o disco visual */
+  padding: 8px;
   cursor: grab;
   touch-action: none;
   z-index: 10;
   transform: translate(-50%, -50%) rotate(var(--map-inv-rot, 0deg)) scale(var(--map-token-scale, 1));
-  transition: filter 0.12s ease;
 }
 
 .map-token.is-locked {
@@ -212,7 +148,6 @@
   font-size: 0.72rem;
 }
 
-/* Pulso ao clicar em "Ir para o meu pino" ou quando outro jogador está movendo */
 .map-token.is-pinged .map-token-disc::after,
 .map-token.is-remote-moving .map-token-disc::after {
   content: "";
@@ -297,31 +232,4 @@
   padding: 0;
   cursor: pointer;
   z-index: 50;
-}
-
-@media (max-width: 768px) {
-  .map-viewport {
-    height: calc(100dvh - 210px);
-    min-height: 380px;
-  }
-
-  .map-viewport.is-expanded .map-dock-wrap {
-    bottom: calc(70px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .map-dock {
-    padding: 3px;
-    gap: 1px;
-  }
-
-  .map-dock-btn {
-    height: 34px;
-    min-width: 30px;
-    padding: 0 5px;
-  }
-
-  .map-dock-zoom-readout {
-    min-width: 40px;
-    font-size: 0.7rem;
-  }
 }

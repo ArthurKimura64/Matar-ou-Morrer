@@ -274,12 +274,6 @@
 
 /* ===== Tokens Padrão das Camadas Customizáveis ===== */
 :root {
-  --bs-gray-800: var(--kod-bg-card);
-  --bs-gray-900: var(--kod-bg-input);
-  --bs-body-bg: var(--kod-bg-base);
-  --bs-body-color: var(--kod-text-main);
-
-  /* Cores das categorias de cartas */
   --kod-primary-rgb: 59, 130, 246;
   --kod-success-rgb: 16, 185, 129;
   --kod-danger-rgb: 239, 68, 68;
@@ -288,14 +282,13 @@
   --kod-purple-rgb: 139, 92, 246;
   --kod-secondary-rgb: 156, 163, 175;
 
-  /* Geometria, brilho, densidade e tipografia */
   --kod-radius-card: 12px;
   --kod-radius-btn: 8px;
   --kod-radius-badge: 6px;
   --kod-glow-strength: 1;
   --kod-card-padding: 0.8rem;
   --kod-font-scale: 1;
-  --kod-font-body: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Roboto', sans-serif;
+  --kod-font-body: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Roboto", sans-serif;
 }
 
 /* ===== 1. Texturas de Fundo Independentes ===== */
@@ -335,16 +328,16 @@
 }
 
 /* ===== 2. Superfícies (Vidro Fosco e OLED) ===== */
-[data-kod-surface="glass"] .card,
-[data-kod-surface="glass"] .modal-content,
-[data-kod-surface="glass"] .game-sidebar {
-  background-color: color-mix(in srgb, var(--kod-bg-card) 74%, transparent) !important;
+[data-kod-surface="glass"] .kod-card,
+[data-kod-surface="glass"] .kod-modal-panel,
+[data-kod-surface="glass"] .kod-drawer {
+  background-color: color-mix(in srgb, var(--kod-bg-card) 74%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
 
-[data-kod-surface="glass"] .card.h-100 .card-body {
-  background: color-mix(in srgb, var(--kod-bg-card-inner) 72%, transparent) !important;
+[data-kod-surface="glass"] .kod-sheet-card-body {
+  background: color-mix(in srgb, var(--kod-bg-card-inner) 72%, transparent);
 }
 
 [data-kod-surface="oled"] {
@@ -392,15 +385,15 @@
 
 /* ===== 6. Tipografia ===== */
 [data-kod-font="tactical"] {
-  --kod-font-body: 'Bahnschrift', 'DIN Alternate', 'Trebuchet MS', 'Segoe UI', sans-serif;
+  --kod-font-body: "Bahnschrift", "DIN Alternate", "Trebuchet MS", "Segoe UI", sans-serif;
 }
 
 [data-kod-font="classic"] {
-  --kod-font-body: Georgia, 'Palatino Linotype', 'Book Antiqua', Cambria, serif;
+  --kod-font-body: Georgia, "Palatino Linotype", "Book Antiqua", Cambria, serif;
 }
 
 [data-kod-font="mono"] {
-  --kod-font-body: 'Cascadia Code', 'Fira Code', ui-monospace, SFMono-Regular, Consolas, monospace;
+  --kod-font-body: "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
 /* ===== 7. Paletas de Cartas (Suave e Daltonismo Seguro) ===== */
@@ -414,7 +407,6 @@
 }
 
 [data-kod-cards="colorblind"] {
-  /* Paleta Okabe-Ito adaptada para fundo escuro */
   --kod-primary-rgb: 0, 114, 178;
   --kod-success-rgb: 0, 158, 115;
   --kod-danger-rgb: 213, 94, 0;
@@ -422,11 +414,6 @@
   --kod-info-rgb: 86, 180, 233;
   --kod-purple-rgb: 204, 121, 167;
 }
-
-[data-kod-cards="colorblind"] .text-danger  { color: #ff8c38 !important; }
-[data-kod-cards="colorblind"] .text-success { color: #2dd4a8 !important; }
-[data-kod-cards="colorblind"] .text-primary { color: #56b4e9 !important; }
-[data-kod-cards="colorblind"] .text-warning { color: #f0e442 !important; }
 
 /* ===== 8. Redução de Animações ===== */
 [data-kod-motion="reduced"] *,
@@ -436,64 +423,4 @@
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
-}
-
-/* ===== Base e Fundo em 2 Camadas (Ambiente + Textura) ===== */
-html {
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-  color-scheme: dark;
-  background-color: var(--kod-bg-base);
-}
-
-body {
-  overflow-x: hidden;
-  background-color: transparent !important;
-  color: var(--kod-text-main) !important;
-  min-height: 100vh;
-  position: relative;
-}
-
-body::before,
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  transform: translateZ(0);
-}
-
-body::before {
-  z-index: -2;
-  background-color: var(--kod-bg-base);
-  background-image: var(--kod-bg-ambient);
-  background-size: 100% 100%;
-  background-repeat: no-repeat;
-}
-
-body::after {
-  z-index: -1;
-  background-image: var(--kod-bg-texture, none);
-  background-size: var(--kod-bg-texture-size, auto);
-  background-repeat: repeat;
-}
-
-img {
-  max-width: 100%;
-  height: auto;
-}
-
-:focus-visible {
-  outline: 2px solid var(--kod-accent-color, rgba(255, 255, 255, 0.7)) !important;
-  outline-offset: 2px !important;
-}
-
-@media (max-width: 576px) {
-  .container-fluid {
-    padding-inline: 8px;
-  }
-  .modal-dialog {
-    margin: 0.5rem;
-    max-width: calc(100vw - 1rem);
-  }
 }

@@ -4,12 +4,11 @@ import authService from './authService';
 import { statsService } from './statsService';
 
 const PUBLIC_PLAYER_COLUMNS =
-  'id, room_id, name, actor_id, character_name, status, is_connected, user_id, is_alive, killed_by_player_id, elimination_order, counters, characteristics, additional_counters, exposed_cards, defense_dice_count, in_match, match_character_name, joined_at, last_activity';
+  'id, room_id, name, actor_id, character_name, status, is_connected, user_id, is_alive, killed_by_player_id, elimination_order, eliminations_count, counters, characteristics, additional_counters, exposed_cards, defense_dice_count, in_match, match_character_name, joined_at, last_activity';
 
 const ROOM_COLUMNS =
   'id, name, master_name, master_player_id, is_active, match_status, match_started_at, turn_order, current_turn_player_id, turn_number, created_at, last_activity';
 
-// Rate limiter simples para prevenir spam de requests
 class RateLimiter {
   constructor() {
     this.actions = new Map();
@@ -29,7 +28,6 @@ class RateLimiter {
 
 const rateLimiter = new RateLimiter();
 
-// Sistema de cache simples para reduzir queries repetidas
 class QueryCache {
   constructor(ttl = 5000) {
     this.cache = new Map();
@@ -70,30 +68,35 @@ class QueryCache {
 
 const queryCache = new QueryCache(3000);
 
-// Debounced writer para operações frequentes de escrita (contadores, seleções, etc.)
-// Mantém o token mais recente em memória para uso síncrono no fechamento da aba (pagehide)
 let cachedAccessToken = null;
-const REST_SUPABASE_URL = supabaseConfig.url;
-const REST_SUPABASE_KEY = supabaseConfig.anonKey;
+let authTokenListenerBound = false;
 
-if (typeof window !== 'undefined') {
-  supabase.auth.getSession().then(({ data }) => {
-    cachedAccessToken = data?.session?.access_token || null;
-  });
-  supabase.auth.onAuthStateChange((_event, session) => {
-    cachedAccessToken = session?.access_token || null;
-  });
+function ensureAuthTokenListener() {
+  if (authTokenListenerBound || typeof window === 'undefined') return;
+  try {
+    supabase.auth.getSession().then(({ data }) => {
+      cachedAccessToken = data?.session?.access_token || null;
+    });
+    supabase.auth.onAuthStateChange((_event, session) => {
+      cachedAccessToken = session?.access_token || null;
+    });
+    authTokenListenerBound = true;
+  } catch {
+    // Supabase ainda inicializando — será vinculado na primeira operação
+  }
 }
 
 function sendKeepaliveRest(url, method, body, extraHeaders = {}) {
-  if (!REST_SUPABASE_URL || !REST_SUPABASE_KEY || !cachedAccessToken) return false;
+  const restUrl = supabaseConfig.url;
+  const restKey = supabaseConfig.anonKey;
+  if (!restUrl || !restKey || !cachedAccessToken) return false;
   try {
     fetch(url, {
       method,
       keepalive: true,
       headers: {
         'Content-Type': 'application/json',
-        apikey: REST_SUPABASE_KEY,
+        apikey: restKey,
         Authorization: `Bearer ${cachedAccessToken}`,
         ...extraHeaders
       },
@@ -105,7 +108,6 @@ function sendKeepaliveRest(url, method, body, extraHeaders = {}) {
   }
 }
 
-// Debounced writer para operações frequentes de escrita (contadores, seleções, etc.)
 class DebouncedWriter {
   constructor() {
     this.pending = new Map();
@@ -179,7 +181,6 @@ if (typeof window !== 'undefined') {
   });
 }
 
-// Impede que uma requisição ociosa fique presa infinitamente
 function withTimeout(promise, timeoutMs = 10000) {
   let timerId;
   const timeoutPromise = new Promise((_, reject) => {
@@ -193,7 +194,6 @@ function withTimeout(promise, timeoutMs = 10000) {
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timerId));
 }
 
-// Helper para retry em operações de escrita (com timeout e refresh automático de JWT)
 async function withRetry(operation, maxRetries = 2, timeoutMs = 10000) {
   let lastError;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -201,7 +201,6 @@ async function withRetry(operation, maxRetries = 2, timeoutMs = 10000) {
       return await withTimeout(operation(), timeoutMs);
     } catch (error) {
       lastError = error;
-      // Erros de regra de negócio das RPCs (RAISE EXCEPTION = P0001) não devem repetir
       if (error?.code === 'P0001') {
         throw error;
       }
@@ -223,6 +222,7 @@ async function withRetry(operation, maxRetries = 2, timeoutMs = 10000) {
 
 export class RoomService {
   static updatePlayerFields(playerId, fields, { debounced = false, debounceKey = null, delayMs = 450 } = {}) {
+    ensureAuthTokenListener();
     if (!playerId || !fields) {
       return Promise.resolve({ success: false, error: 'playerId e fields são obrigatórios' });
     }
@@ -263,7 +263,7 @@ export class RoomService {
       const key = debounceKey || `fields_${playerId}`;
       const keepaliveFn = (payload) =>
         sendKeepaliveRest(
-          `${REST_SUPABASE_URL}/rest/v1/players?id=eq.${encodeURIComponent(playerId)}`,
+          `${supabaseConfig.url}/rest/v1/players?id=eq.${encodeURIComponent(playerId)}`,
           'PATCH',
           {
             ...payload,
@@ -450,8 +450,6 @@ export class RoomService {
   static async leaveRoom(playerId, { preserveForMatch = false } = {}) {
     try {
       if (preserveForMatch) {
-        // Mantém o jogador no banco como desconectado até o fim da partida
-        // para não perder abates nem pontos no histórico
         const { error } = await supabase
           .from('players')
           .update({
@@ -474,21 +472,21 @@ export class RoomService {
     }
   }
 
-static async testConnection() {
+  static async testConnection() {
     try {
-      const start = Date.now()
-      const { error } = await supabase.from("app_settings").select("key").limit(1)
-      const latency = Date.now() - start
+      const start = Date.now();
+      const { error } = await supabase.from('app_settings').select('key').limit(1);
+      const latency = Date.now() - start;
 
       if (error) {
-        console.error("Teste de conexão falhou:", error)
-        return { connected: false, error: error.message, latency: null }
+        console.error('Teste de conexão falhou:', error);
+        return { connected: false, error: error.message, latency: null };
       }
 
-      return { connected: true, error: null, latency }
+      return { connected: true, error: null, latency };
     } catch (error) {
-      console.error("Erro no teste de conexão:", error)
-      return { connected: false, error: error.message, latency: null }
+      console.error('Erro no teste de conexão:', error);
+      return { connected: false, error: error.message, latency: null };
     }
   }
 
@@ -546,6 +544,7 @@ static async testConnection() {
     fields,
     { userId = null, debounced = false, debounceKey = null, delayMs = 450 } = {}
   ) {
+    ensureAuthTokenListener();
     if (!playerId || !fields) {
       return Promise.resolve({ success: false, error: 'playerId e fields são obrigatórios' });
     }
@@ -599,7 +598,7 @@ static async testConnection() {
       const keepaliveFn = (payload) =>
         userId
           ? sendKeepaliveRest(
-              `${REST_SUPABASE_URL}/rest/v1/player_private_state?on_conflict=player_id`,
+              `${supabaseConfig.url}/rest/v1/player_private_state?on_conflict=player_id`,
               'POST',
               { player_id: playerId, user_id: userId, ...payload, updated_at: new Date().toISOString() },
               { Prefer: 'resolution=merge-duplicates' }
@@ -710,7 +709,7 @@ static async testConnection() {
   }
 
   // ================================
-  // SISTEMA DE PARTIDAS (MATCH) — COM TIMEOUT + RETRY
+  // SISTEMA DE PARTIDAS (MATCH)
   // ================================
 
   static async startMatch(roomId) {
@@ -776,6 +775,30 @@ static async testConnection() {
       return { success: true, data };
     } catch (error) {
       console.error('Erro ao eliminar jogador pelo anfitrião:', error);
+      return { success: false, error: error.message };
+    }
+  }
+
+  static async revivePlayer(roomId, playerId, reviveHp = 20) {
+    try {
+      const safeHp = Math.max(1, Math.min(999, Math.floor(Number(reviveHp) || 20)));
+      const data = await withRetry(
+        async () => {
+          const res = await supabase.rpc('revive_player', {
+            p_room_id: roomId,
+            p_player_id: playerId,
+            p_revive_hp: safeHp
+          });
+          if (res.error) throw res.error;
+          return res.data;
+        },
+        1,
+        10000
+      );
+      queryCache.clear(`players_${roomId}`);
+      return { success: true, data };
+    } catch (error) {
+      console.error('Erro ao ressuscitar jogador:', error);
       return { success: false, error: error.message };
     }
   }

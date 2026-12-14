@@ -1,11 +1,20 @@
 import React, { useCallback, useState } from 'react';
-import '../features/character/AdditionalCounters.css';
 
-const SquaresCounter = ({ id, title, value = 0, min = 0, max = 5, onChange, localization = {} }) => {
-  const parsedMax = Number.isFinite(Number(max)) ? Math.max(0, Math.floor(Number(max))) : 0;
-  const clampedMax = parsedMax;
-  const currentValue = Number(value) || 0;
+const SquaresCounter = ({
+  id,
+  title,
+  value = 0,
+  min = 0,
+  max = 5,
+  onChange,
+  localization = {},
+  displayMode = 'accumulated' // 'remaining' | 'accumulated'
+}) => {
+  const clampedMax = Number.isFinite(Number(max)) ? Math.max(0, Math.floor(Number(max))) : 0;
+  const currentValue = Math.max(min, Math.min(Number(value) || 0, clampedMax));
+  const remainingValue = Math.max(0, clampedMax - currentValue);
   const firstUnmarkedIndex = currentValue < clampedMax ? currentValue + 1 : null;
+  const isRemainingMode = displayMode === 'remaining';
 
   const [isHoveringGrid, setIsHoveringGrid] = useState(false);
 
@@ -31,78 +40,100 @@ const SquaresCounter = ({ id, title, value = 0, min = 0, max = 5, onChange, loca
     [min, onChange]
   );
 
+  const countLabel = isRemainingMode
+    ? `${remainingValue}/${clampedMax}`
+    : `${currentValue}/${clampedMax}`;
+
   return (
-    <div className="col-12 md:col-3 mb-2 md:mb-0 d-flex justify-content-center align-items-start squares-col">
-      <div className="card-body p-2 d-flex flex-column align-items-center squares-card">
-        <div className="fw-bold mb-1" style={{ fontSize: '0.95em' }}>
-          {title}{' '}
-          <small className="text-muted fw-normal" style={{ fontSize: '0.8em' }}>
-            ({currentValue}/{clampedMax})
-          </small>
-        </div>
-
-        <button
-          type="button"
-          className="squares-counter-wrapper"
-          onMouseEnter={() => setIsHoveringGrid(true)}
-          onMouseLeave={() => setIsHoveringGrid(false)}
-          onClick={handleMarkNext}
-          onKeyDown={(e) => {
-            if (e.key === 'Backspace' && currentValue > min) {
-              e.preventDefault();
-              onChange(Math.max(min, currentValue - 1));
-            }
-          }}
-          aria-label={`${title} (${currentValue} de ${clampedMax})`}
-          style={{ cursor: 'pointer' }}
+    <div className="flex flex-col items-center p-2 max-w-[230px]">
+      <div className="text-sm font-bold text-kod-main mb-1 text-center">
+        {title}{' '}
+        <small
+          className={`font-semibold text-xs tabular-nums ${
+            isRemainingMode && remainingValue === 0 ? 'text-kod-danger' : 'text-kod-muted'
+          }`}
+          title={
+            isRemainingMode
+              ? `${remainingValue} restante(s) • ${currentValue} gasto(s)`
+              : `${currentValue} de ${clampedMax}`
+          }
         >
-          <span className="squares-counter d-flex flex-wrap justify-content-center">
-            {Array.from({ length: clampedMax }).map((_, idx) => {
-              const index = idx + 1;
-              const marked = index <= currentValue;
-              const isFirstUnmarked = index === firstUnmarkedIndex;
-              const showHoverPreview = isHoveringGrid && isFirstUnmarked;
-
-              return (
-                <span
-                  key={`${id}-sq-${index}`}
-                  className={`square-counter ${marked ? 'marked' : ''} ${showHoverPreview ? 'hover-preview' : ''}`}
-                  title={
-                    marked
-                      ? localization['UI.Counter.Used'] || 'Usado'
-                      : localization['UI.Counter.NotUsed'] || 'Não usado'
-                  }
-                >
-                  {marked ? '✕' : ''}
-                </span>
-              );
-            })}
-          </span>
-        </button>
+          ({countLabel})
+        </small>
       </div>
 
-      {currentValue > min && (
-        <div className="squares-actions">
-          <button
-            type="button"
-            className="squares-action-btn btn btn-outline-warning"
-            onClick={handleUnmarkLast}
-            title="Desfazer última marcação (−1)"
-            aria-label="Desfazer última marcação"
-          >
-            −1
-          </button>
-          <button
-            type="button"
-            className="squares-action-btn btn btn-outline-light"
-            onClick={handleReset}
-            title={localization['UI.Counter.ResetCount'] || 'Reiniciar contagem'}
-            aria-label={localization['UI.Counter.ResetCount'] || 'Reiniciar contagem'}
-          >
-            ⟳
-          </button>
-        </div>
-      )}
+      <button
+        type="button"
+        className="p-1.5 rounded-lg border-0 bg-transparent hover:bg-kod-accent/10 transition-colors cursor-pointer"
+        onMouseEnter={() => setIsHoveringGrid(true)}
+        onMouseLeave={() => setIsHoveringGrid(false)}
+        onClick={handleMarkNext}
+        onKeyDown={(e) => {
+          if (e.key === 'Backspace' && currentValue > min) {
+            e.preventDefault();
+            onChange(Math.max(min, currentValue - 1));
+          }
+        }}
+        aria-label={
+          isRemainingMode
+            ? `${title}: ${remainingValue} de ${clampedMax} restantes`
+            : `${title}: ${currentValue} de ${clampedMax}`
+        }
+      >
+        <span className="flex flex-wrap justify-center gap-2 max-w-[208px] pt-1">
+          {Array.from({ length: clampedMax }).map((_, idx) => {
+            const index = idx + 1;
+            const marked = index <= currentValue;
+            const isFirstUnmarked = index === firstUnmarkedIndex;
+            const showHoverPreview = isHoveringGrid && isFirstUnmarked;
+
+            return (
+              <span
+                key={`${id}-sq-${index}`}
+                className={`w-8 h-8 rounded-md border-2 flex items-center justify-center text-base font-bold pointer-events-none transition-all ${
+                  marked
+                    ? 'bg-kod-accent/20 border-kod-accent text-kod-accent shadow-[0_0_10px_rgba(var(--kod-accent-rgb),0.3)]'
+                    : showHoverPreview
+                    ? 'bg-kod-card-inner border-kod-accent text-kod-accent/60'
+                    : 'bg-kod-input border-kod-border-strong text-kod-main'
+                }`}
+                title={
+                  marked
+                    ? localization['UI.Counter.Used'] || 'Usado'
+                    : localization['UI.Counter.NotUsed'] || 'Não usado'
+                }
+              >
+                {marked || showHoverPreview ? '✕' : ''}
+              </span>
+            );
+          })}
+        </span>
+      </button>
+
+      <div className="h-8 mt-1.5 flex items-center justify-center gap-1.5">
+        {currentValue > min && (
+          <>
+            <button
+              type="button"
+              className="kod-btn kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/20 h-7 min-w-[34px] px-2 py-0 rounded-full text-xs font-bold"
+              onClick={handleUnmarkLast}
+              title={isRemainingMode ? 'Recuperar 1 uso (+1)' : 'Desfazer última marcação (−1)'}
+              aria-label={isRemainingMode ? 'Recuperar 1 uso' : 'Desfazer última marcação'}
+            >
+              {isRemainingMode ? '+1' : '−1'}
+            </button>
+            <button
+              type="button"
+              className="kod-btn kod-btn-secondary h-7 min-w-[34px] px-2 py-0 rounded-full text-xs font-bold"
+              onClick={handleReset}
+              title={localization['UI.Counter.ResetCount'] || 'Reiniciar contagem'}
+              aria-label={localization['UI.Counter.ResetCount'] || 'Reiniciar contagem'}
+            >
+              ⟳
+            </button>
+          </>
+        )}
+      </div>
     </div>
   );
 };

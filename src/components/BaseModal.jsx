@@ -1,16 +1,24 @@
 import React, { useEffect, useId } from 'react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 
-const SIZE_CLASS = {
-  sm: '',
-  md: '',
-  lg: 'modal-lg',
-  xl: 'modal-xl'
+const SIZE_CLASSES = {
+  sm: 'max-w-[380px]',
+  md: 'max-w-[460px]',
+  lg: 'max-w-[720px]',
+  xl: 'max-w-[1100px]'
+};
+
+const BORDER_CLASSES = {
+  secondary: 'border-kod-border',
+  primary: 'border-kod-primary',
+  success: 'border-kod-success',
+  danger: 'border-kod-danger',
+  warning: 'border-kod-warning',
+  info: 'border-kod-info'
 };
 
 /**
  * Molde padrão de Modal para todo o jogo.
- * Cuida automaticamente de Escape, clique fora, trava de rolagem do fundo e acessibilidade.
  */
 const BaseModal = ({
   show,
@@ -29,7 +37,6 @@ const BaseModal = ({
 
   useEscapeKey(Boolean(show && !disableClose), safeClose);
 
-  // Evita que a página atrás do modal fique rolando no celular
   useEffect(() => {
     if (!show) return;
     const prevOverflow = document.body.style.overflow;
@@ -41,56 +48,52 @@ const BaseModal = ({
 
   if (!show) return null;
 
-  const dialogStyle = maxWidth
-    ? { maxWidth }
-    : size === 'sm'
-    ? { maxWidth: '380px' }
-    : undefined;
+  const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md;
+  const borderClass = BORDER_CLASSES[borderVariant] || BORDER_CLASSES.secondary;
 
   return (
-    <>
-      <div className="modal-backdrop" onClick={safeClose} />
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/75 backdrop-blur-xs animate-[fadeIn_0.15s_ease-out]"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
+      tabIndex={-1}
+      onClick={(e) => e.target === e.currentTarget && safeClose?.()}
+    >
       <div
-        className="modal show d-block"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex="-1"
-        onClick={(e) => e.target === e.currentTarget && safeClose?.()}
+        className={`kod-modal-panel relative flex flex-col w-full overflow-hidden border-2 ${sizeClass} ${borderClass}`}
+        style={maxWidth ? { maxWidth } : undefined}
       >
-        <div className={`modal-dialog ${SIZE_CLASS[size] || ''}`} style={dialogStyle}>
-          <div className={`modal-content border-${borderVariant}`}>
-            {title && (
-              <header className="modal-header">
-                <div className="text-start">
-                  <h5 id={titleId} className="modal-title text-white fw-bold mb-0">
-                    {title}
-                  </h5>
-                  {subtitle && <small className="text-muted d-block">{subtitle}</small>}
-                </div>
-                {!disableClose && onClose && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-outline-secondary flex-shrink-0"
-                    style={{ width: '32px', height: '32px', padding: 0 }}
-                    aria-label="Fechar"
-                    onClick={onClose}
-                  >
-                    ✕
-                  </button>
-                )}
-              </header>
-            )}
-
-            <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto' }}>
-              {children}
+        {title && (
+          <header className="kod-card-header flex items-center justify-between gap-3 px-5 py-4">
+            <div className="text-left min-w-0">
+              <h5 id={titleId} className="text-base font-bold text-white m-0 truncate">
+                {title}
+              </h5>
+              {subtitle && <small className="block text-xs text-kod-muted mt-0.5">{subtitle}</small>}
             </div>
+            {!disableClose && onClose && (
+              <button
+                type="button"
+                className="kod-btn kod-btn-secondary w-8 h-8 p-0 shrink-0"
+                aria-label="Fechar"
+                onClick={onClose}
+              >
+                ✕
+              </button>
+            )}
+          </header>
+        )}
 
-            {footer && <footer className="modal-footer">{footer}</footer>}
-          </div>
-        </div>
+        <div className="flex-1 overflow-y-auto overscroll-contain p-5 max-h-[75vh]">{children}</div>
+
+        {footer && (
+          <footer className="flex flex-wrap items-center justify-end gap-2 px-5 py-3.5 border-t border-kod-border">
+            {footer}
+          </footer>
+        )}
       </div>
-    </>
+    </div>
   );
 };
 

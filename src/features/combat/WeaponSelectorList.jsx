@@ -1,15 +1,16 @@
-import React from "react"
+import React from 'react';
 
-/**
- * ============================================================================
- * LISTA SELETORA DE ARMAS E ATAQUE PERSONALIZADO (WeaponSelectorList.jsx)
- * ============================================================================
- * O QUE ESTE COMPONENTE FAZ:
- * Exibe os cards de armas/ataques do jogador + o card de "Ataque Personalizado".
- * Quando um card é clicado, exibe os campos para editar Dados, Tempo e Dano.
- * É reutilizado ao iniciar combate, ao defender, ao trocar de arma e na oportunidade.
- * ============================================================================
- */
+const ACCENT_MAP = {
+  success: {
+    selectedBox: 'border-kod-success bg-kod-success/20',
+    checkText: 'text-kod-success'
+  },
+  warning: {
+    selectedBox: 'border-kod-warning bg-kod-warning/20',
+    checkText: 'text-kod-warning'
+  }
+};
+
 const WeaponSelectorList = ({
   weapons = [],
   selectedWeapon,
@@ -17,206 +18,208 @@ const WeaponSelectorList = ({
   customAttack,
   onChangeCustomAttack,
   actor,
-  combatMode = "mode1",
+  combatMode = 'mode1',
   localization = {},
-  accentColor = "success" // 'success' (verde) ou 'warning' (amarelo)
+  accentColor = 'success'
 }) => {
-  const hasModes = Boolean(actor?.mode1 && actor?.mode2)
-  const isCustomSelected = selectedWeapon?.ID === "__custom__"
+  const hasModes = Boolean(actor?.mode1 && actor?.mode2);
+  const isCustomSelected = selectedWeapon?.ID === '__custom__';
+  const accent = ACCENT_MAP[accentColor] || ACCENT_MAP.success;
 
   const handleUpdateCustom = (field, value) => {
-    const updated = { ...customAttack, ID: "__custom__", [field]: value }
-    onChangeCustomAttack(updated)
+    const updated = { ...customAttack, ID: '__custom__', [field]: value };
+    onChangeCustomAttack(updated);
     if (isCustomSelected) {
-      onSelectWeapon(updated)
+      onSelectWeapon(updated);
     }
-  }
+  };
 
   return (
-    <section className="d-flex flex-column gap-2" aria-label="Lista de armas e ataques">
+    <section className="space-y-2" aria-label="Lista de armas e ataques">
       {weapons.length === 0 && (
-        <div className="alert alert-info mb-2 py-2">
-          <small>{localization?.["UI.Combat.NoAttacksAvailable"] || "Você não possui ataques ou armas disponíveis."}</small>
+        <div className="rounded-kod-btn border border-kod-info/50 bg-kod-info/10 px-3 py-2 text-xs text-kod-main">
+          {localization?.['UI.Combat.NoAttacksAvailable'] || 'Você não possui ataques ou armas disponíveis.'}
         </div>
       )}
 
-      {/* Cards de Armas/Ataques da Ficha */}
       {weapons.map((weapon, idx) => {
-        const isSelected = Boolean(!isCustomSelected && (weapon.ID ? selectedWeapon?.ID === weapon.ID : selectedWeapon?.Name === weapon.Name))
-        const borderClass = isSelected ? `border-${accentColor} bg-${accentColor} bg-opacity-25` : "border-secondary"
+        const isSelected = Boolean(
+          !isCustomSelected &&
+            (weapon.ID ? selectedWeapon?.ID === weapon.ID : selectedWeapon?.Name === weapon.Name)
+        );
 
         return (
           <article
             key={weapon.ID || idx}
-            className={`card border ${borderClass} cursor-pointer`}
-            style={{ cursor: "pointer" }}
+            className={`kod-card p-2.5 cursor-pointer transition-colors ${
+              isSelected ? `border-2 ${accent.selectedBox}` : 'hover:bg-kod-card-hover hover:border-kod-accent/60'
+            }`}
             onClick={() => onSelectWeapon({ ...weapon })}
           >
-            <div className="card-body p-2">
-              <div className="d-flex justify-content-between align-items-start mb-1">
-                <div style={{ flex: 1 }}>
-                  <h6 className="text-white mb-1 small">
-                    {weapon.Name}
-                    {hasModes && weapon.modes && (
-                      <span className="weapon-mode-indicator ms-1" style={{ fontSize: "9px", padding: "1px 6px" }}>
-                        {localization?.[actor[combatMode]] || actor[combatMode] || combatMode}
-                      </span>
-                    )}
-                  </h6>
-                  <div className="d-flex gap-2 flex-wrap">
-                    <small className="text-muted">🎲 {weapon.Dices ?? "0"}</small>
-                    <small className="text-muted">⏱️ {weapon.LoadTime ?? "0"}</small>
-                    <small className="text-muted">💥 {weapon.Damage || "0"}</small>
-                    {weapon.Distance && <small className="text-muted">📏 {weapon.Distance}</small>}
-                    {weapon.category && <span className="badge bg-secondary">{weapon.category}</span>}
-                  </div>
-                  {weapon.Description && (
-                    <small className="text-info d-block mt-1" style={{ fontSize: "10px" }}>
-                      {weapon.Description}
-                    </small>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex-1 min-w-0">
+                <h6 className="text-xs font-bold text-white m-0 mb-1 flex flex-wrap items-center gap-1.5">
+                  <span>{weapon.Name}</span>
+                  {hasModes && weapon.modes && (
+                    <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold">
+                      {localization?.[actor[combatMode]] || actor[combatMode] || combatMode}
+                    </span>
                   )}
-                  {weapon.Effects && (
-                    <small className="text-warning d-block mt-1" style={{ fontSize: "10px" }}>
-                      ✨ {weapon.Effects}
-                    </small>
+                </h6>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-kod-muted">
+                  <span>🎲 {weapon.Dices ?? '0'}</span>
+                  <span>⏱️ {weapon.LoadTime ?? '0'}</span>
+                  <span>💥 {weapon.Damage || '0'}</span>
+                  {weapon.Distance && <span>📏 {weapon.Distance}</span>}
+                  {weapon.category && (
+                    <span className="kod-badge bg-kod-sec text-kod-main text-[10px] py-0 px-1.5">
+                      {weapon.category}
+                    </span>
                   )}
                 </div>
-                {isSelected && <span className={`text-${accentColor} ms-2`}>✓</span>}
+                {weapon.Description && (
+                  <small className="block text-[10px] text-kod-info mt-1">{weapon.Description}</small>
+                )}
+                {weapon.Effects && (
+                  <small className="block text-[10px] text-kod-warning mt-1">✨ {weapon.Effects}</small>
+                )}
               </div>
-
-              {/* Controles editáveis de Dados, Tempo e Dano quando selecionado */}
-              {isSelected && (
-                <div className="mt-2 pt-2 border-top border-secondary">
-                  <div className="row g-2">
-                    <div className="col-4">
-                      <label className="text-white" style={{ fontSize: "11px" }}>
-                        {localization?.["UI.Combat.DiceLabel"] || "🎲 Dados:"}
-                      </label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        className="form-control form-control-sm"
-                        value={selectedWeapon.Dices ?? ""}
-                        maxLength={12}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => onSelectWeapon({ ...selectedWeapon, Dices: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-4">
-                      <label className="text-white" style={{ fontSize: "11px" }}>
-                        {localization?.["UI.Combat.TimeLabel"] || "⏱️ Tempo:"}
-                      </label>
-                      <input
-                        type="number"
-                        className="form-control form-control-sm"
-                        value={selectedWeapon.LoadTime ?? ""}
-                        min="-1"
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => onSelectWeapon({ ...selectedWeapon, LoadTime: e.target.value })}
-                      />
-                    </div>
-                    <div className="col-4">
-                      <label className="text-white" style={{ fontSize: "11px" }}>
-                        {localization?.["UI.Combat.DamageLabel"] || "💥 Dano:"}
-                      </label>
-                      <input
-                        type="text"
-                        className="form-control form-control-sm"
-                        value={selectedWeapon.Damage ?? ""}
-                        maxLength={20}
-                        onClick={(e) => e.stopPropagation()}
-                        onChange={(e) => onSelectWeapon({ ...selectedWeapon, Damage: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
+              {isSelected && <span className={`font-bold shrink-0 ${accent.checkText}`}>✓</span>}
             </div>
-          </article>
-        )
-      })}
 
-      {/* Card de Ataque Personalizado */}
-      <div
-        className={`card border ${isCustomSelected ? "border-warning bg-warning bg-opacity-25" : "border-warning"} cursor-pointer`}
-        style={{ cursor: "pointer" }}
-        onClick={() => onSelectWeapon({ ...customAttack, ID: "__custom__" })}
-      >
-        <div className="card-body p-2">
-          <div className="d-flex justify-content-between align-items-start mb-1">
-            <h6 className="text-warning mb-0 small">{localization?.["UI.Combat.CustomAttackCard"] || "⚙️ Ataque Personalizado"}</h6>
-            {isCustomSelected && <span className="text-warning">✓</span>}
-          </div>
-
-          {!isCustomSelected ?
-            <div className="d-flex gap-2 flex-wrap">
-              <small className="text-muted">🎲 {customAttack.Dices ?? "0"}</small>
-              <small className="text-muted">⏱️ {customAttack.LoadTime || "0"}</small>
-              <small className="text-muted">💥 {customAttack.Damage || "0"}</small>
-              <span className="badge bg-secondary">{customAttack.category}</span>
-            </div>
-          : <div className="mt-2 pt-2 border-top border-secondary">
-              <div className="mb-2">
-                <label className="text-white" style={{ fontSize: "11px" }}>
-                  {localization?.["UI.Combat.WeaponName"] || "Nome:"}
-                </label>
-                <input
-                  type="text"
-                  className="form-control form-control-sm"
-                  value={customAttack.Name}
-                  placeholder={localization?.["UI.Combat.AttackNamePlaceholder"] || "Nome do ataque"}
-                  onClick={(e) => e.stopPropagation()}
-                  onChange={(e) => handleUpdateCustom("Name", e.target.value)}
-                />
-              </div>
-              <div className="row g-2">
-                <div className="col-4">
-                  <label className="text-white" style={{ fontSize: "11px" }}>
-                    {localization?.["UI.Combat.DiceLabel"] || "🎲 Dados:"}
+            {isSelected && (
+              <div className="mt-2 pt-2 border-t border-kod-border grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] text-kod-main mb-0.5">
+                    {localization?.['UI.Combat.DiceLabel'] || '🎲 Dados:'}
                   </label>
                   <input
                     type="text"
                     inputMode="numeric"
-                    className="form-control form-control-sm"
-                    value={customAttack.Dices ?? ""}
+                    className="kod-input py-1 px-2 text-xs"
+                    value={selectedWeapon.Dices ?? ''}
                     maxLength={12}
                     onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => handleUpdateCustom("Dices", e.target.value)}
+                    onChange={(e) => onSelectWeapon({ ...selectedWeapon, Dices: e.target.value })}
                   />
                 </div>
-                <div className="col-4">
-                  <label className="text-white" style={{ fontSize: "11px" }}>
-                    {localization?.["UI.Combat.TimeLabel"] || "⏱️ Tempo:"}
+                <div>
+                  <label className="block text-[11px] text-kod-main mb-0.5">
+                    {localization?.['UI.Combat.TimeLabel'] || '⏱️ Tempo:'}
                   </label>
                   <input
                     type="number"
-                    className="form-control form-control-sm"
-                    value={customAttack.LoadTime ?? ""}
+                    className="kod-input py-1 px-2 text-xs"
+                    value={selectedWeapon.LoadTime ?? ''}
                     min="-1"
                     onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => handleUpdateCustom("LoadTime", e.target.value)}
+                    onChange={(e) => onSelectWeapon({ ...selectedWeapon, LoadTime: e.target.value })}
                   />
                 </div>
-                <div className="col-4">
-                  <label className="text-white" style={{ fontSize: "11px" }}>
-                    {localization?.["UI.Combat.DamageLabel"] || "💥 Dano:"}
+                <div>
+                  <label className="block text-[11px] text-kod-main mb-0.5">
+                    {localization?.['UI.Combat.DamageLabel'] || '💥 Dano:'}
                   </label>
                   <input
                     type="text"
-                    className="form-control form-control-sm"
-                    value={customAttack.Damage ?? ""}
+                    className="kod-input py-1 px-2 text-xs"
+                    value={selectedWeapon.Damage ?? ''}
                     maxLength={20}
                     onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => handleUpdateCustom("Damage", e.target.value)}
+                    onChange={(e) => onSelectWeapon({ ...selectedWeapon, Damage: e.target.value })}
                   />
                 </div>
               </div>
-            </div>
-          }
-        </div>
-      </div>
-    </section>
-  )
-}
+            )}
+          </article>
+        );
+      })}
 
-export default WeaponSelectorList
+      {/* Ataque Personalizado */}
+      <article
+        className={`kod-card p-2.5 cursor-pointer border-2 border-kod-warning/80 transition-colors ${
+          isCustomSelected ? 'bg-kod-warning/20' : 'hover:bg-kod-card-hover'
+        }`}
+        onClick={() => onSelectWeapon({ ...customAttack, ID: '__custom__' })}
+      >
+        <div className="flex items-start justify-between gap-2 mb-1">
+          <h6 className="text-xs font-bold text-kod-warning m-0">
+            {localization?.['UI.Combat.CustomAttackCard'] || '⚙️ Ataque Personalizado'}
+          </h6>
+          {isCustomSelected && <span className="font-bold text-kod-warning">✓</span>}
+        </div>
+
+        {!isCustomSelected ? (
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-kod-muted">
+            <span>🎲 {customAttack.Dices ?? '0'}</span>
+            <span>⏱️ {customAttack.LoadTime || '0'}</span>
+            <span>💥 {customAttack.Damage || '0'}</span>
+            <span className="kod-badge bg-kod-sec text-kod-main text-[10px] py-0 px-1.5">
+              {customAttack.category}
+            </span>
+          </div>
+        ) : (
+          <div className="mt-2 pt-2 border-t border-kod-border space-y-2">
+            <div>
+              <label className="block text-[11px] text-kod-main mb-0.5">
+                {localization?.['UI.Combat.WeaponName'] || 'Nome:'}
+              </label>
+              <input
+                type="text"
+                className="kod-input py-1 px-2 text-xs"
+                value={customAttack.Name}
+                placeholder={localization?.['UI.Combat.AttackNamePlaceholder'] || 'Nome do ataque'}
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) => handleUpdateCustom('Name', e.target.value)}
+              />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] text-kod-main mb-0.5">
+                  {localization?.['UI.Combat.DiceLabel'] || '🎲 Dados:'}
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="kod-input py-1 px-2 text-xs"
+                  value={customAttack.Dices ?? ''}
+                  maxLength={12}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => handleUpdateCustom('Dices', e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-kod-main mb-0.5">
+                  {localization?.['UI.Combat.TimeLabel'] || '⏱️ Tempo:'}
+                </label>
+                <input
+                  type="number"
+                  className="kod-input py-1 px-2 text-xs"
+                  value={customAttack.LoadTime ?? ''}
+                  min="-1"
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => handleUpdateCustom('LoadTime', e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] text-kod-main mb-0.5">
+                  {localization?.['UI.Combat.DamageLabel'] || '💥 Dano:'}
+                </label>
+                <input
+                  type="text"
+                  className="kod-input py-1 px-2 text-xs"
+                  value={customAttack.Damage ?? ''}
+                  maxLength={20}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={(e) => handleUpdateCustom('Damage', e.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+      </article>
+    </section>
+  );
+};
+
+export default WeaponSelectorList;

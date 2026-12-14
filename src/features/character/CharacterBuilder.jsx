@@ -1,28 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Utils } from '../../utils/cardFormatter';
 import { sanitizeHtml } from '../../utils/sanitize';
+import { getCategoryStyle } from '../../utils/categoryStyles';
 import CharacteristicCard from './CharacteristicCard';
 import SelectionSection from './SelectionSection';
 
 const EMPTY_ARRAY = [];
 
 const SHORT_LABEL_KEYS = {
-  attacks: {
-    key: 'Characteristic.Attack.Short',
-    fallback: 'Ataques',
-    titleKey: 'Characteristic.Attack.Title'
-  },
+  attacks: { key: 'Characteristic.Attack.Short', fallback: 'Ataques', titleKey: 'Characteristic.Attack.Title' },
   weapons: { key: 'Characteristic.Weapon.Short', fallback: 'Armas', titleKey: 'Characteristic.Weapon.Title' },
-  passives: {
-    key: 'Characteristic.Passive.Short',
-    fallback: 'Passivas',
-    titleKey: 'Characteristic.Passive.Title'
-  },
-  devices: {
-    key: 'Characteristic.Device.Short',
-    fallback: 'Dispositivos',
-    titleKey: 'Characteristic.Device.Title'
-  },
+  passives: { key: 'Characteristic.Passive.Short', fallback: 'Passivas', titleKey: 'Characteristic.Passive.Title' },
+  devices: { key: 'Characteristic.Device.Short', fallback: 'Dispositivos', titleKey: 'Characteristic.Device.Title' },
   powers: { key: 'Characteristic.Power.Short', fallback: 'Poderes', titleKey: 'Characteristic.Power.Title' },
   specials: {
     key: 'Characteristic.SpecialAbility.Short',
@@ -200,7 +189,6 @@ const CharacterBuilder = ({
     return ids;
   }, [selections]);
 
-  // Resumo de progresso por categoria obrigatória
   const progressSteps = useMemo(
     () =>
       Object.entries(selectionConfigs)
@@ -252,9 +240,7 @@ const CharacterBuilder = ({
       const shuffledIds = [...availableIds].sort(() => Math.random() - 0.5);
       const chosenIds = shuffledIds.slice(0, config.number);
 
-      chosenIds.forEach((id) => {
-        usedIds.add(id);
-      });
+      chosenIds.forEach((id) => usedIds.add(id));
       randomSelections[type] = chosenIds.map((id) => defMap.get(id) || { ID: id });
     });
 
@@ -298,9 +284,7 @@ const CharacterBuilder = ({
           .filter((id) => config.data.includes(id) && !usedIds.has(id))
           .slice(0, config.number);
 
-        validIds.forEach((id) => {
-          usedIds.add(id);
-        });
+        validIds.forEach((id) => usedIds.add(id));
         loadedSelections[type] = validIds.map((id) => defMap.get(id) || { ID: id });
       });
 
@@ -320,22 +304,20 @@ const CharacterBuilder = ({
   };
 
   return (
-    <section aria-label="Montagem de personagem">
-      <header className="row justify-content-center text-center">
-        <div className="col-12">
-          <button type="button" className="btn btn-secondary mb-3" onClick={onBack}>
-            {localization['UI.Navigation.Back'] || '← Voltar'}
-          </button>
-        </div>
-        <div className="col-12">
-          <h1 className="text-white">{localization[`Character.Name.${actor.ID}`] || actor.ID}</h1>
-        </div>
-        <div className="col-12">
-          <h3 className="text-light">{localization[`Character.Title.${actor.ID}`] || actor.ID}</h3>
-        </div>
+    <section className="max-w-6xl mx-auto py-4 pb-10" aria-label="Montagem de personagem">
+      <header className="text-center mb-4">
+        <button type="button" className="kod-btn kod-btn-sm kod-btn-secondary mb-3" onClick={onBack}>
+          {localization['UI.Navigation.Back'] || '← Voltar'}
+        </button>
+        <h1 className="text-2xl sm:text-3xl font-bold text-white mb-0.5">
+          {localization[`Character.Name.${actor.ID}`] || actor.ID}
+        </h1>
+        <h2 className="text-base sm:text-lg font-medium text-kod-muted mb-3">
+          {localization[`Character.Title.${actor.ID}`] || actor.ID}
+        </h2>
         {localization[`Character.Description.${actor.ID}`] && (
           <div
-            className="col-10 mb-3 px-3 text-light"
+            className="max-w-3xl mx-auto px-3 text-sm text-kod-main leading-relaxed"
             dangerouslySetInnerHTML={{
               __html: sanitizeHtml(localization[`Character.Description.${actor.ID}`])
             }}
@@ -343,62 +325,67 @@ const CharacterBuilder = ({
         )}
       </header>
 
-      <div className="row justify-content-center">
-        <CharacteristicCard actor={actor} localization={localization} deathCount={0} showReivolk={true} />
-      </div>
+      <CharacteristicCard actor={actor} localization={localization} deathCount={0} showReivolk={true} />
 
-      {/* Barra Fixa de Progresso da Montagem (clicável para pular à categoria) */}
+      {/* Barra Fixa de Progresso */}
       {progressSteps.length > 0 && (
         <nav
           aria-label="Progresso da montagem"
-          className="card bg-dark border-secondary my-3"
-          style={{ position: 'sticky', top: '8px', zIndex: 100 }}
+          className="kod-card sticky top-2 z-20 my-4 px-3 py-2 flex flex-wrap items-center justify-between gap-2 backdrop-blur-md"
         >
-          <div className="card-body py-2 px-3 d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
-            <div className="d-flex flex-wrap align-items-center gap-1">
-              {progressSteps.map((step) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {progressSteps.map((step) => {
+              const catStyle = getCategoryStyle(step.color);
+              return (
                 <button
                   key={step.type}
                   type="button"
                   onClick={() => scrollToSection(step.type)}
-                  className={`btn btn-sm py-0 px-2 ${step.done ? 'btn-success' : `btn-outline-${step.color}`}`}
-                  style={{ fontSize: '0.75rem' }}
+                  className={`kod-btn py-1 px-2 text-xs ${step.done ? 'kod-btn-success' : catStyle.btnOutline}`}
                   title={`Ir para ${step.label}`}
                 >
                   {step.done ? '✓' : '○'} {step.label} {step.current}/{step.required}
                 </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-success btn-sm fw-bold ms-auto"
-              disabled={!isComplete || confirmBlocked}
-              onClick={handleCreateCharacter}
-            >
-              {confirmBlocked
-                ? '⏳ Partida ativa'
-                : isComplete
-                  ? '✅ Confirmar Personagem'
-                  : `Faltam ${missingSteps.length}`}
-            </button>
+              );
+            })}
           </div>
+
+          <button
+            type="button"
+            className="kod-btn kod-btn-sm kod-btn-success font-bold ml-auto"
+            disabled={!isComplete || confirmBlocked}
+            onClick={handleCreateCharacter}
+          >
+            {confirmBlocked
+              ? '⏳ Partida ativa'
+              : isComplete
+              ? '✅ Confirmar Personagem'
+              : `Faltam ${missingSteps.length}`}
+          </button>
         </nav>
       )}
 
-      {/* Botões rápidos de Sorteio e Build Favorita */}
-      <div className="d-flex justify-content-center align-items-center gap-2 flex-wrap my-3">
-        <button type="button" className="btn btn-sm btn-outline-info" onClick={handleRandomizeBuild}>
+      {/* Ações Rápidas: Sorteio e Build Favorita */}
+      <div className="flex flex-wrap items-center justify-center gap-2 my-3">
+        <button
+          type="button"
+          className="kod-btn kod-btn-sm kod-btn-outline border-kod-info text-kod-info hover:bg-kod-info/15"
+          onClick={handleRandomizeBuild}
+        >
           🎲 {localization['UI.CharacterBuilder.Randomize'] || 'Preencher Aleatório'}
         </button>
         {savedBuildExists && (
-          <button type="button" className="btn btn-sm btn-outline-warning" onClick={handleLoadFavoriteBuild}>
+          <button
+            type="button"
+            className="kod-btn kod-btn-sm kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/15"
+            onClick={handleLoadFavoriteBuild}
+          >
             📂 {localization['UI.CharacterBuilder.LoadBuild'] || 'Carregar Build Favorita'}
           </button>
         )}
         <button
           type="button"
-          className="btn btn-sm btn-outline-secondary"
+          className="kod-btn kod-btn-sm kod-btn-secondary"
           onClick={handleSaveFavoriteBuild}
           disabled={!isComplete}
         >
@@ -407,13 +394,13 @@ const CharacterBuilder = ({
       </div>
 
       {buildFeedback && (
-        <div className="text-center mb-2">
-          <span className="badge bg-info text-dark px-3 py-2">{buildFeedback}</span>
+        <div className="text-center mb-3">
+          <span className="kod-badge bg-kod-info text-zinc-950 px-3 py-1">{buildFeedback}</span>
         </div>
       )}
 
       {Object.entries(selectionConfigs).map(([type, config]) => (
-        <div key={type} id={`builder-section-${type}`} style={{ scrollMarginTop: '96px' }}>
+        <div key={type} id={`builder-section-${type}`} className="scroll-mt-24">
           <SelectionSection
             type={type}
             config={config}
@@ -426,18 +413,16 @@ const CharacterBuilder = ({
         </div>
       ))}
 
-      <div className="row justify-content-center my-4 text-center">
+      <footer className="my-6 text-center space-y-2">
         {!isComplete && missingSteps.length > 0 && (
-          <div className="col-12 mb-2">
-            <small className="text-warning">
-              ⚠️ Falta completar:{' '}
-              {missingSteps.map((s) => `${s.label} (${s.current}/${s.required})`).join(' • ')}
-            </small>
-          </div>
+          <p className="text-xs text-kod-warning m-0">
+            ⚠️ Falta completar:{' '}
+            {missingSteps.map((s) => `${s.label} (${s.current}/${s.required})`).join(' • ')}
+          </p>
         )}
         <button
           type="button"
-          className="btn btn-lg btn-success col-10 md:col-8"
+          className="kod-btn kod-btn-lg kod-btn-success w-full max-w-xl"
           disabled={!isComplete || confirmBlocked}
           onClick={handleCreateCharacter}
           title={
@@ -451,7 +436,7 @@ const CharacterBuilder = ({
             ? localization['UI.CharacterBuilder.WaitingMatch'] || '⏳ Aguarde a partida terminar'
             : localization['UI.CharacterBuilder.CreateCharacter'] || 'Criar Personagem'}
         </button>
-      </div>
+      </footer>
     </section>
   );
 };

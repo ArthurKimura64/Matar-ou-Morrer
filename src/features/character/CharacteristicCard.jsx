@@ -15,57 +15,45 @@ const CharacteristicCard = ({
   const technique = actor?.Tecnique || {};
 
   const terrainItems = [
-    {
-      key: 'Desert',
-      label: localization['Terrain.Dessert'] || 'Deserto',
-      value: technique.Desert
-    },
-    {
-      key: 'City',
-      label: localization['Terrain.City'] || 'Cidade',
-      value: technique.City
-    },
-    {
-      key: 'Landfill',
-      label: localization['Terrain.Junkyard'] || 'Lixão',
-      value: technique.Landfill
-    },
-    {
-      key: 'Mountain',
-      label: localization['Terrain.Mountain'] || 'Montanha',
-      value: technique.Mountain
-    }
+    { key: 'Desert', label: localization['Terrain.Dessert'] || 'Deserto', value: technique.Desert },
+    { key: 'City', label: localization['Terrain.City'] || 'Cidade', value: technique.City },
+    { key: 'Landfill', label: localization['Terrain.Junkyard'] || 'Lixão', value: technique.Landfill },
+    { key: 'Mountain', label: localization['Terrain.Mountain'] || 'Montanha', value: technique.Mountain }
   ];
 
   const canRoll = typeof onRollTerrain === 'function';
+  const isReivolkExposed = exposedCards.has(`Reivolk.${actor.ID}`);
 
   return (
-    <div className="card sm:col-10 my-3 p-0 overflow-hidden">
-      <div className="row g-0 align-items-stretch">
-        <div className="col-12 md:col-6 border-end d-flex flex-column">
-          <div className="card-header">{localization['Characteristic.Title']}</div>
-          <ul className="list-group list-group-flush flex-grow-1 d-flex flex-column mb-0">
-            <li className="list-group-item flex-fill d-flex align-items-center">
+    <div className="kod-card w-full max-w-4xl mx-auto my-3 overflow-hidden">
+      <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-kod-border">
+        {/* Coluna 1: Características */}
+        <div className="flex flex-col">
+          <div className="kod-card-header px-3.5 py-2 text-sm text-white">
+            {localization['Characteristic.Title'] || 'Características'}
+          </div>
+          <ul className="divide-y divide-kod-border flex-1 flex flex-col m-0 p-0 list-none">
+            <li className="flex-1 flex items-center px-3.5 py-2 text-sm bg-kod-card-inner">
               <span>
-                <b>{localization['Characteristic.DodgePoints']}: </b>
+                <b className="text-kod-main">{localization['Characteristic.DodgePoints']}: </b>
                 {actor.DodgePoints}
               </span>
             </li>
-            <li className="list-group-item flex-fill d-flex align-items-center">
+            <li className="flex-1 flex items-center px-3.5 py-2 text-sm bg-kod-card-inner">
               <span>
-                <b>{localization['Characteristic.OportunityAttack']}: </b>
+                <b className="text-kod-main">{localization['Characteristic.OportunityAttack']}: </b>
                 {actor.OportunityAttacks}
               </span>
             </li>
-            <li className="list-group-item flex-fill d-flex align-items-center">
+            <li className="flex-1 flex items-center px-3.5 py-2 text-sm bg-kod-card-inner">
               <span>
-                <b>{localization['Characteristic.ExplorationItens']}: </b>
+                <b className="text-kod-main">{localization['Characteristic.ExplorationItens']}: </b>
                 {actor.ExplorationItens}
               </span>
             </li>
-            <li className="list-group-item flex-fill d-flex align-items-center">
+            <li className="flex-1 flex items-center px-3.5 py-2 text-sm bg-kod-card-inner">
               <span>
-                <b>{localization['Characteristic.DefenseDices']}: </b>
+                <b className="text-kod-main">{localization['Characteristic.DefenseDices']}: </b>
                 {typeof actor.NumberOfDefenseDices === 'string'
                   ? localization[actor.NumberOfDefenseDices] || actor.NumberOfDefenseDices
                   : actor.NumberOfDefenseDices}
@@ -74,9 +62,12 @@ const CharacteristicCard = ({
           </ul>
         </div>
 
-        <div className="col-12 md:col-6 d-flex flex-column">
-          <div className="card-header">{localization['Characteristic.Tecnique']}</div>
-          <ul className="list-group list-group-flush flex-grow-1 d-flex flex-column mb-0">
+        {/* Coluna 2: Técnicas por Terreno */}
+        <div className="flex flex-col">
+          <div className="kod-card-header px-3.5 py-2 text-sm text-white">
+            {localization['Characteristic.Tecnique'] || 'Técnicas'}
+          </div>
+          <ul className="divide-y divide-kod-border flex-1 flex flex-col m-0 p-0 list-none">
             {terrainItems.map(({ key, label, value }) => {
               const displayValue = value || notDefinedLabel;
               const parsedDice = value ? parseDiceExpression(value) : null;
@@ -84,18 +75,17 @@ const CharacteristicCard = ({
               return (
                 <li
                   key={key}
-                  className="list-group-item flex-fill d-flex align-items-center justify-content-between gap-2"
+                  className="flex-1 flex items-center justify-between gap-2 px-3.5 py-2 text-sm bg-kod-card-inner"
                 >
                   <span>
-                    <b>{label}: </b>
+                    <b className="text-kod-main">{label}: </b>
                     {(!parsedDice || !canRoll) && displayValue}
                   </span>
 
                   {parsedDice && canRoll && (
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline-secondary py-0 px-2"
-                      style={{ fontSize: '0.78rem', lineHeight: 1.35 }}
+                      className="kod-btn kod-btn-secondary py-0.5 px-2 text-xs"
                       onClick={() =>
                         onRollTerrain({
                           terrainLabel: label,
@@ -115,45 +105,35 @@ const CharacteristicCard = ({
         </div>
       </div>
 
+      {/* Modo Reivolk */}
       {(deathCount >= 2 || showReivolk) && (
-        <div className="mb-4 border-top px-3 position-relative">
+        <div className="relative border-t border-kod-border px-4 py-3 text-center">
           {onToggleCardExposure && (
             <button
               type="button"
-              className={`btn btn-sm position-absolute ${
-                exposedCards.has(`Reivolk.${actor.ID}`) ? 'btn-success' : 'btn-outline-secondary'
+              className={`kod-btn absolute top-2.5 right-2.5 w-7 h-7 p-0 text-xs ${
+                isReivolkExposed ? 'kod-btn-success' : 'kod-btn-secondary'
               }`}
-              style={{
-                top: '10px',
-                right: '10px',
-                zIndex: 1,
-                width: '28px',
-                height: '28px',
-                padding: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '14px'
-              }}
               onClick={() => onToggleCardExposure(`Reivolk.${actor.ID}`)}
               title={
-                exposedCards.has(`Reivolk.${actor.ID}`)
-                  ? 'Ocultar Reivolk da mesa'
-                  : 'Expor Reivolk na mesa'
+                isReivolkExposed
+                  ? localization['UI.Reivolk.HideFromTable'] || 'Ocultar Reivolk da mesa'
+                  : localization['UI.Reivolk.ExposeOnTable'] || 'Expor Reivolk na mesa'
               }
             >
               👁️
             </button>
           )}
-          <h5 className="text-secondary mb-2 text-center">
-            {localization['Characteristic.Reivolk.Title']}
-          </h5>
-          <h5 className="mb-2 text-info text-center">
+
+          <div className="text-xs font-bold uppercase tracking-wider text-kod-muted mb-0.5">
+            {localization['Characteristic.Reivolk.Title'] || 'Modo Reivolk'}
+          </div>
+          <h5 className="text-base font-bold text-kod-info mb-1.5">
             {localization[`Character.Reivolk.${actor.ID}.Title`]}
           </h5>
           {localization[`Character.Reivolk.${actor.ID}.Description`] && (
             <div
-              className="col-12 text-light text-center"
+              className="text-sm text-kod-main leading-relaxed"
               dangerouslySetInnerHTML={{
                 __html: sanitizeHtml(localization[`Character.Reivolk.${actor.ID}.Description`])
               }}

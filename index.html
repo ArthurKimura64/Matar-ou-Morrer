@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-bs-theme="dark">
+<html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -12,12 +12,6 @@
     <link rel="apple-touch-icon" href="/KillOrDieLogo.png" />
     <link rel="manifest" href="/manifest.json" />
 
-    <!-- Bootstrap 6 CSS -->
-    <link
-      href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.1/dist/css/bootstrap.min.css"
-      rel="stylesheet"
-      crossorigin="anonymous"
-    />
     <script>
       (function () {
         try {
@@ -41,7 +35,12 @@
             }
             if (typeof prefs.accent === 'string' && /^#[0-9a-f]{6}$/i.test(prefs.accent)) {
               var h = prefs.accent.slice(1);
-              var rgb = parseInt(h.slice(0, 2), 16) + ', ' + parseInt(h.slice(2, 4), 16) + ', ' + parseInt(h.slice(4, 6), 16);
+              var rgb =
+                parseInt(h.slice(0, 2), 16) +
+                ', ' +
+                parseInt(h.slice(2, 4), 16) +
+                ', ' +
+                parseInt(h.slice(4, 6), 16);
               root.style.setProperty('--kod-accent-color', prefs.accent);
               root.style.setProperty('--kod-accent-rgb', rgb);
               root.style.setProperty('--kod-scrollbar-thumb', prefs.accent);

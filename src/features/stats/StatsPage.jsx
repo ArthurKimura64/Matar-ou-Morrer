@@ -1,197 +1,200 @@
-import React, { useCallback, useEffect, useState } from "react"
-import { statsService } from "../../services/statsService"
-import GlobalStatsTab from "./GlobalStatsTab"
-import PlayerStatsView from "./PlayerStatsView"
+import React, { useCallback, useEffect, useState } from 'react';
+import { statsService } from '../../services/statsService';
+import GlobalStatsTab from './GlobalStatsTab';
+import PlayerStatsView from './PlayerStatsView';
 
-const StatsPage = ({ user, initialTargetUserId = null, backLabel = "← Voltar ao Menu", onProfileUpdated, onBack }) => {
-  const [activeTab, setActiveTab] = useState(initialTargetUserId ? "player" : "global")
+const StatsPage = ({ user, initialTargetUserId = null, backLabel = '← Voltar ao Menu', onProfileUpdated, onBack }) => {
+  const [activeTab, setActiveTab] = useState(initialTargetUserId ? 'player' : 'global');
 
-  // Estado Global
-  const [globalData, setGlobalData] = useState(null)
-  const [loadingGlobal, setLoadingGlobal] = useState(false)
-  const [globalError, setGlobalError] = useState("")
+  const [globalData, setGlobalData] = useState(null);
+  const [loadingGlobal, setLoadingGlobal] = useState(false);
+  const [globalError, setGlobalError] = useState('');
 
-  // Estado de Busca Ativa de Jogadores
-  const [searchTerm, setSearchTerm] = useState("")
-  const [hasSearched, setHasSearched] = useState(false)
-  const [searching, setSearching] = useState(false)
-  const [searchResults, setSearchResults] = useState([])
+  const [searchTerm, setSearchTerm] = useState('');
+  const [hasSearched, setHasSearched] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [searchResults, setSearchResults] = useState([]);
 
-  // Jogador atualmente inspecionado
-  const [selectedPlayerData, setSelectedPlayerData] = useState(null)
-  const [loadingPlayer, setLoadingPlayer] = useState(false)
-  const [playerError, setPlayerError] = useState("")
+  const [selectedPlayerData, setSelectedPlayerData] = useState(null);
+  const [loadingPlayer, setLoadingPlayer] = useState(false);
+  const [playerError, setPlayerError] = useState('');
 
   const loadGlobalStats = useCallback(async (forceRefresh = false) => {
-    setLoadingGlobal(true)
-    setGlobalError("")
-    const res = await statsService.getGlobalStats(forceRefresh)
+    setLoadingGlobal(true);
+    setGlobalError('');
+    const res = await statsService.getGlobalStats(forceRefresh);
     if (res.success) {
-      setGlobalData(res.data)
+      setGlobalData(res.data);
     } else {
-      setGlobalError(res.error || "Erro ao carregar estatísticas globais.")
+      setGlobalError(res.error || 'Erro ao carregar estatísticas globais.');
     }
-    setLoadingGlobal(false)
-  }, [])
+    setLoadingGlobal(false);
+  }, []);
 
   const handleInspectPlayer = useCallback(async (targetUserId) => {
-    if (!targetUserId) return
-    setActiveTab("player")
-    setLoadingPlayer(true)
-    setPlayerError("")
-    const res = await statsService.getPlayerPublicStats(targetUserId)
+    if (!targetUserId) return;
+    setActiveTab('player');
+    setLoadingPlayer(true);
+    setPlayerError('');
+    const res = await statsService.getPlayerPublicStats(targetUserId);
     if (res.success) {
-      setSelectedPlayerData(res.data)
+      setSelectedPlayerData(res.data);
     } else {
-      setSelectedPlayerData(null)
-      setPlayerError(res.error || "Não foi possível carregar este jogador.")
+      setSelectedPlayerData(null);
+      setPlayerError(res.error || 'Não foi possível carregar este jogador.');
     }
-    setLoadingPlayer(false)
-  }, [])
+    setLoadingPlayer(false);
+  }, []);
 
-  // Carrega aba Global somente quando o usuário entra nela
   useEffect(() => {
-    if (activeTab === "global" && !globalData && !loadingGlobal) {
-      loadGlobalStats()
+    if (activeTab === 'global' && !globalData && !loadingGlobal) {
+      loadGlobalStats();
     }
-  }, [activeTab, globalData, loadingGlobal, loadGlobalStats])
+  }, [activeTab, globalData, loadingGlobal, loadGlobalStats]);
 
-  // Se o usuário veio clicando diretamente em alguém (ex: no Ranking ou Meu Perfil)
   useEffect(() => {
     if (initialTargetUserId) {
-      handleInspectPlayer(initialTargetUserId)
+      handleInspectPlayer(initialTargetUserId);
     }
-  }, [initialTargetUserId, handleInspectPlayer])
+  }, [initialTargetUserId, handleInspectPlayer]);
 
   const handleProfileUpdated = useCallback(
     (updatedProfile) => {
       if (updatedProfile?.display_name) {
         setSelectedPlayerData((prev) =>
-          prev ?
-            {
-              ...prev,
-              profile: {
-                ...prev.profile,
-                display_name: updatedProfile.display_name
+          prev
+            ? {
+                ...prev,
+                profile: {
+                  ...prev.profile,
+                  display_name: updatedProfile.display_name
+                }
               }
-            }
-          : prev
-        )
+            : prev
+        );
       }
-      onProfileUpdated?.(updatedProfile)
+      onProfileUpdated?.(updatedProfile);
     },
     [onProfileUpdated]
-  )
+  );
 
   const handleSearchSubmit = async (e) => {
-    e.preventDefault()
-    const clean = searchTerm.trim()
-    if (clean.length < 2) return
+    e.preventDefault();
+    const clean = searchTerm.trim();
+    if (clean.length < 2) return;
 
-    setSearching(true)
-    setHasSearched(true)
-    setSelectedPlayerData(null)
-    setPlayerError("")
+    setSearching(true);
+    setHasSearched(true);
+    setSelectedPlayerData(null);
+    setPlayerError('');
 
-    const res = await statsService.searchPlayers(clean)
+    const res = await statsService.searchPlayers(clean);
     if (res.success) {
-      setSearchResults(res.players)
+      setSearchResults(res.players);
     } else {
-      setSearchResults([])
-      setPlayerError(res.error || "Erro ao buscar jogadores.")
+      setSearchResults([]);
+      setPlayerError(res.error || 'Erro ao buscar jogadores.');
     }
-    setSearching(false)
-  }
+    setSearching(false);
+  };
 
   return (
-    <section className="container py-3" aria-label="Central de Estatísticas">
-      <header className="card bg-dark border-light mb-3">
-        <div className="card-body d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
-          <div>
-            <h4 className="text-white fw-bold mb-0">📈 Central de Estatísticas</h4>
-            <small className="text-muted">Consulte o panorama geral do jogo, seu perfil ou procure as estatísticas de qualquer jogador</small>
-          </div>
-          <button type="button" className="btn btn-outline-light btn-sm" onClick={onBack}>
-            {backLabel}
-          </button>
+    <section className="max-w-5xl mx-auto py-4 pb-10" aria-label="Central de Estatísticas">
+      <header className="kod-card px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg sm:text-xl font-bold text-white m-0">📈 Central de Estatísticas</h1>
+          <small className="text-xs text-kod-muted">
+            Consulte o panorama geral do jogo, seu perfil ou procure as estatísticas de qualquer jogador
+          </small>
         </div>
+        <button type="button" className="kod-btn kod-btn-sm kod-btn-outline" onClick={onBack}>
+          {backLabel}
+        </button>
       </header>
 
-      {/* Navegação entre Abas */}
-      <nav className="d-flex gap-2 mb-3 flex-wrap" aria-label="Seções de estatísticas">
+      <nav className="flex flex-wrap items-center gap-2 mb-4" aria-label="Seções de estatísticas">
         <button
           type="button"
-          className={`btn ${activeTab === "global" ? "btn-primary" : "btn-outline-secondary"}`}
-          onClick={() => setActiveTab("global")}
+          className={`kod-btn kod-btn-sm ${activeTab === 'global' ? 'kod-btn-primary' : 'kod-btn-secondary'}`}
+          onClick={() => setActiveTab('global')}
         >
           🌍 Estatísticas Globais
         </button>
         <button
           type="button"
-          className={`btn ${activeTab === "player" ? "btn-primary" : "btn-outline-secondary"}`}
-          onClick={() => setActiveTab("player")}
+          className={`kod-btn kod-btn-sm ${activeTab === 'player' ? 'kod-btn-primary' : 'kod-btn-secondary'}`}
+          onClick={() => setActiveTab('player')}
         >
           🔍 Buscar Jogador
         </button>
         {user?.id && (
-          <button type="button" className="btn btn-outline-info ms-auto" onClick={() => handleInspectPlayer(user.id)}>
+          <button
+            type="button"
+            className="kod-btn kod-btn-sm kod-btn-outline border-kod-info text-kod-info hover:bg-kod-info/15 sm:ml-auto"
+            onClick={() => handleInspectPlayer(user.id)}
+          >
             👤 Meu Perfil / Stats
           </button>
         )}
       </nav>
 
       {/* ABA 1: GLOBAL */}
-      {activeTab === "global" && (
+      {activeTab === 'global' && (
         <>
-          {loadingGlobal ?
-            <div className="text-center py-5">
-              <div className="spinner-border text-primary" role="status" />
-              <p className="text-muted mt-2 small">Carregando estatísticas da comunidade...</p>
+          {loadingGlobal ? (
+            <div className="text-center py-12">
+              <span className="kod-spinner w-7 h-7 text-kod-primary" role="status" aria-hidden="true" />
+              <p className="text-kod-muted mt-2 text-xs">Carregando estatísticas da comunidade...</p>
             </div>
-          : globalError ?
-            <div className="alert alert-danger d-flex justify-content-between align-items-center">
+          ) : globalError ? (
+            <div className="rounded-kod-btn border border-kod-danger/60 bg-kod-danger/15 p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span>{globalError}</span>
-              <button type="button" className="btn btn-sm btn-outline-light" onClick={() => loadGlobalStats(true)}>
+              <button type="button" className="kod-btn kod-btn-sm kod-btn-outline" onClick={() => loadGlobalStats(true)}>
                 Tentar novamente
               </button>
             </div>
-          : globalData && <GlobalStatsTab data={globalData} onInspectPlayer={handleInspectPlayer} />}
+          ) : (
+            globalData && <GlobalStatsTab data={globalData} onInspectPlayer={handleInspectPlayer} />
+          )}
         </>
       )}
 
-      {/* ABA 2: BUSCA ATIVA E PERFIL PÚBLICO */}
-      {activeTab === "player" && (
-        <div className="d-flex flex-column gap-3">
-          {/* Formulário de Busca Ativa */}
-          <section className="card bg-dark border-secondary" aria-label="Pesquisar jogador">
-            <div className="card-body">
-              <form onSubmit={handleSearchSubmit} className="d-flex flex-row gap-2 flex-wrap align-items-center">
-                <input
-                  type="text"
-                  className="form-control flex-grow-1"
-                  style={{ minWidth: "200px" }}
-                  placeholder="Digite pelo menos 2 letras do nome do jogador..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  maxLength={50}
-                />
-                <button type="submit" className="btn btn-primary" disabled={searching || searchTerm.trim().length < 2}>
-                  {searching ? "⏳ Buscando..." : "🔍 Procurar"}
-                </button>
-              </form>
-            </div>
+      {/* ABA 2: BUSCA E PERFIL */}
+      {activeTab === 'player' && (
+        <div className="space-y-4">
+          <section className="kod-card p-3.5" aria-label="Pesquisar jogador">
+            <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                className="kod-input flex-1 min-w-[200px]"
+                placeholder="Digite pelo menos 2 letras do nome do jogador..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                maxLength={50}
+              />
+              <button
+                type="submit"
+                className="kod-btn kod-btn-primary"
+                disabled={searching || searchTerm.trim().length < 2}
+              >
+                {searching ? '⏳ Buscando...' : '🔍 Procurar'}
+              </button>
+            </form>
           </section>
 
           {loadingPlayer && (
-            <div className="text-center py-5">
-              <div className="spinner-border text-info" role="status" />
-              <p className="text-muted mt-2 small">Carregando estatísticas do jogador...</p>
+            <div className="text-center py-12">
+              <span className="kod-spinner w-7 h-7 text-kod-info" role="status" aria-hidden="true" />
+              <p className="text-kod-muted mt-2 text-xs">Carregando estatísticas do jogador...</p>
             </div>
           )}
 
-          {playerError && !loadingPlayer && <div className="alert alert-danger">{playerError}</div>}
+          {playerError && !loadingPlayer && (
+            <div className="rounded-kod-btn border border-kod-danger/60 bg-kod-danger/15 px-4 py-3 text-sm text-kod-main">
+              {playerError}
+            </div>
+          )}
 
-          {/* Perfil Público Detalhado (ou Meu Perfil com edição de nome) */}
           {!loadingPlayer && selectedPlayerData && (
             <PlayerStatsView
               data={selectedPlayerData}
@@ -203,57 +206,59 @@ const StatsPage = ({ user, initialTargetUserId = null, backLabel = "← Voltar a
             />
           )}
 
-          {/* Resultados da Busca */}
           {!loadingPlayer && !selectedPlayerData && hasSearched && (
-            <section className="card bg-dark border-secondary" aria-label="Resultados da busca">
-              <header className="card-header">
-                <h6 className="text-white fw-bold mb-0">Resultados encontrados ({searchResults.length})</h6>
+            <section className="kod-card overflow-hidden" aria-label="Resultados da busca">
+              <header className="kod-card-header px-4 py-2.5">
+                <h2 className="text-sm font-bold text-white m-0">Resultados encontrados ({searchResults.length})</h2>
               </header>
-              <div className="card-body">
-                {searchResults.length === 0 ?
-                  <div className="text-center text-muted py-3 small">Nenhum jogador encontrado com "{searchTerm}".</div>
-                : <div className="row g-2">
+              <div className="p-3.5">
+                {searchResults.length === 0 ? (
+                  <p className="text-center text-kod-muted py-4 text-sm m-0">
+                    Nenhum jogador encontrado com "{searchTerm}".
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {searchResults.map((p) => (
-                      <article key={p.user_id} className="col-12 md:col-6">
+                      <article key={p.user_id}>
                         <button
                           type="button"
-                          className="card bg-dark border-secondary cursor-pointer w-100 h-100 text-start p-0"
+                          className="kod-card w-full h-full text-left px-4 py-3 flex items-center justify-between gap-2 hover:bg-kod-card-hover hover:border-kod-accent"
                           onClick={() => handleInspectPlayer(p.user_id)}
                         >
-                          <span className="card-body p-3 d-flex flex-row justify-content-between align-items-center gap-2 w-100">
-                            <span className="text-start">
-                              <span className="d-block fw-bold text-white">{p.display_name}</span>
-                              <small className="text-muted">
-                                {p.total_matches} partidas • {p.total_wins} vitórias ({p.win_rate}%)
-                                {p.favorite_character ? ` • ${p.favorite_character}` : ""}
-                              </small>
+                          <span className="min-w-0">
+                            <span className="block font-bold text-white text-sm truncate">{p.display_name}</span>
+                            <span className="block text-xs text-kod-muted mt-0.5">
+                              {p.total_matches} partidas • {p.total_wins} vitórias ({p.win_rate}%)
+                              {p.favorite_character ? ` • ${p.favorite_character}` : ''}
                             </span>
-                            <span className="badge bg-info text-dark flex-shrink-0">⭐ {p.composite_score} pts</span>
+                          </span>
+                          <span className="kod-badge bg-kod-info text-zinc-950 shrink-0">
+                            ⭐ {p.composite_score} pts
                           </span>
                         </button>
                       </article>
                     ))}
                   </div>
-                }
+                )}
               </div>
             </section>
           )}
 
-          {/* Estado inicial antes de qualquer busca */}
           {!loadingPlayer && !selectedPlayerData && !hasSearched && (
-            <div className="text-center text-muted py-5">
-              <div style={{ fontSize: "2.5rem", opacity: 0.4 }} aria-hidden="true">
+            <div className="text-center text-kod-muted py-12">
+              <div className="text-4xl opacity-40" aria-hidden="true">
                 🔍
               </div>
-              <p className="mt-2 mb-0 small">
-                Pesquise o nome de um jogador acima ou clique em <strong>Meu Perfil / Stats</strong> para consultar os detalhes.
+              <p className="mt-2 mb-0 text-sm">
+                Pesquise o nome de um jogador acima ou clique em <strong>Meu Perfil / Stats</strong> para consultar os
+                detalhes.
               </p>
             </div>
           )}
         </div>
       )}
     </section>
-  )
-}
+  );
+};
 
-export default StatsPage
+export default StatsPage;

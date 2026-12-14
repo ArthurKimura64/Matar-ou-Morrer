@@ -1,6 +1,6 @@
 {
   "name": "matar-ou-morrer",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "dependencies": {
     "@supabase/supabase-js": "^2.50.3",
@@ -10,7 +10,9 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
     "vite": "^8.3.0"
   },
   "scripts": {

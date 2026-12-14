@@ -25,7 +25,6 @@ const CombatModals = ({
   localization = {}
 }) => (
   <>
-    {/* 1. Modal de Trocar Arma Durante o Combate */}
     <BaseModal
       show={showWeaponChange}
       onClose={onCloseWeaponChange}
@@ -34,12 +33,12 @@ const CombatModals = ({
       maxWidth="420px"
       footer={
         <>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onCloseWeaponChange}>
+          <button type="button" className="kod-btn kod-btn-sm kod-btn-secondary" onClick={onCloseWeaponChange}>
             {localization?.['UI.Combat.Cancel'] || 'Cancelar'}
           </button>
           <button
             type="button"
-            className="btn btn-warning btn-sm fw-bold"
+            className="kod-btn kod-btn-sm kod-btn-warning font-bold"
             disabled={!tempWeapon}
             onClick={() => tempWeapon && onConfirmWeaponChange(tempWeapon)}
           >
@@ -48,11 +47,8 @@ const CombatModals = ({
         </>
       }
     >
-      <div className="alert alert-info py-2 px-2 mb-3">
-        <small>
-          {localization?.['UI.Combat.WeaponChangeHint'] ||
-            '💡 A alteração permanece até o fim do combate'}
-        </small>
+      <div className="rounded-kod-btn border border-kod-info/50 bg-kod-info/15 px-3 py-2 text-xs text-kod-main mb-3">
+        {localization?.['UI.Combat.WeaponChangeHint'] || '💡 A alteração permanece até o fim do combate'}
       </div>
 
       <WeaponSelectorList
@@ -68,7 +64,6 @@ const CombatModals = ({
       />
     </BaseModal>
 
-    {/* 2. Modal de Ataque de Oportunidade (Espectadores) */}
     <BaseModal
       show={Boolean(showOpportunityAttack && combat)}
       onClose={onCloseOpportunityAttack}
@@ -78,7 +73,7 @@ const CombatModals = ({
       footer={
         <button
           type="button"
-          className="btn btn-warning w-100 fw-bold"
+          className="kod-btn kod-btn-warning w-full font-bold"
           disabled={!opportunityWeapon || !opportunityTarget}
           onClick={onConfirmOpportunityAttack}
         >
@@ -86,21 +81,23 @@ const CombatModals = ({
         </button>
       }
     >
-      <div className="alert alert-info py-2 px-2 mb-3">
-        <small>
-          {localization?.['UI.Combat.OpportunityHint'] ||
-            '💡 Escolha uma arma e um alvo (atacante ou defensor)'}
-        </small>
+      <div className="rounded-kod-btn border border-kod-info/50 bg-kod-info/15 px-3 py-2 text-xs text-kod-main mb-3">
+        {localization?.['UI.Combat.OpportunityHint'] ||
+          '💡 Escolha uma arma e um alvo (atacante ou defensor)'}
       </div>
 
       <section className="mb-3" aria-label="Escolha do alvo">
-        <label className="text-white mb-2 small d-block">
-          <strong>{localization?.['UI.Combat.ChooseTarget'] || '1️⃣ Escolha o Alvo:'}</strong>
+        <label className="block text-xs font-bold text-white mb-2">
+          {localization?.['UI.Combat.ChooseTarget'] || '1️⃣ Escolha o Alvo:'}
         </label>
-        <div className="d-flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            className={`btn btn-sm flex-fill ${opportunityTarget === 'attacker' ? 'btn-primary' : 'btn-outline-primary'}`}
+            className={`kod-btn kod-btn-sm flex-1 ${
+              opportunityTarget === 'attacker'
+                ? 'kod-btn-primary'
+                : 'kod-btn-outline border-kod-primary text-kod-primary'
+            }`}
             onClick={() => onSelectOpportunityTarget('attacker')}
           >
             ⚔️ {combat?.attacker_name}
@@ -113,8 +110,10 @@ const CombatModals = ({
                 <button
                   key={gc.id}
                   type="button"
-                  className={`btn btn-sm flex-fill ${
-                    opportunityTarget === targetKey ? 'btn-primary' : 'btn-outline-primary'
+                  className={`kod-btn kod-btn-sm flex-1 ${
+                    opportunityTarget === targetKey
+                      ? 'kod-btn-primary'
+                      : 'kod-btn-outline border-kod-primary text-kod-primary'
                   }`}
                   onClick={() => onSelectOpportunityTarget(targetKey)}
                 >
@@ -125,7 +124,11 @@ const CombatModals = ({
           ) : (
             <button
               type="button"
-              className={`btn btn-sm flex-fill ${opportunityTarget === 'defender' ? 'btn-primary' : 'btn-outline-primary'}`}
+              className={`kod-btn kod-btn-sm flex-1 ${
+                opportunityTarget === 'defender'
+                  ? 'kod-btn-primary'
+                  : 'kod-btn-outline border-kod-primary text-kod-primary'
+              }`}
               onClick={() => onSelectOpportunityTarget('defender')}
             >
               🛡️ {combat?.defender_name}
@@ -134,9 +137,9 @@ const CombatModals = ({
         </div>
       </section>
 
-      <section className="mb-1" aria-label="Escolha da arma">
-        <label className="text-white mb-2 small d-block">
-          <strong>{localization?.['UI.Combat.ChooseWeaponLabel'] || '2️⃣ Escolha sua Arma:'}</strong>
+      <section aria-label="Escolha da arma">
+        <label className="block text-xs font-bold text-white mb-2">
+          {localization?.['UI.Combat.ChooseWeaponLabel'] || '2️⃣ Escolha sua Arma:'}
         </label>
         <WeaponSelectorList
           weapons={availableAttacks}

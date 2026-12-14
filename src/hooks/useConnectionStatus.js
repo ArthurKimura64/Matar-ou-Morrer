@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RoomService } from '../services/roomService';
-import { subscribeAppResume } from "../utils/appResume"
+import { subscribeAppResume } from '../utils/appResume';
 
 const CHECK_COOLDOWN_MS = 15000;
 
@@ -14,7 +14,6 @@ export const useConnectionStatus = () => {
   const lastCheckAtRef = useRef(0);
 
   useEffect(() => {
-    let checkInterval;
     let isMounted = true;
 
     const checkConnection = async (force = false) => {
@@ -49,16 +48,10 @@ export const useConnectionStatus = () => {
     };
 
     checkConnection(true);
-    checkInterval = setInterval(() => checkConnection(false), 120000);
-
-    const handleVisibilityChange = () => {
-      if (!document.hidden) checkConnection(false);
-    };
-    const handleOnline = () => checkConnection(true);
-
+    const checkInterval = setInterval(() => checkConnection(false), 120000);
     const unsubscribeResume = subscribeAppResume((reason) => {
-  checkConnection(reason === "online")
-})
+      checkConnection(reason === 'online');
+    });
 
     return () => {
       isMounted = false;

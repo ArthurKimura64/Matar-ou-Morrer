@@ -1,5 +1,5 @@
 -- ================================================================
--- MATAR OU MORRER — Todas as Funções e Triggers (v5.9)
+-- MATAR OU MORRER — Todas as Funções e Triggers (v0.4)
 -- Execute no SQL Editor do Supabase DEPOIS de 01-setup.sql
 -- ================================================================
 
@@ -136,7 +136,8 @@ BEGIN
                OR NEW.match_character_name IS NOT NULL
                OR COALESCE(NEW.is_alive, true) = false
                OR NEW.elimination_order IS NOT NULL
-               OR NEW.killed_by_player_id IS NOT NULL THEN
+               OR NEW.killed_by_player_id IS NOT NULL
+               OR COALESCE(NEW.eliminations_count, 0) <> 0 THEN
                 RAISE EXCEPTION 'Sem permissão para definir campos de partida diretamente';
             END IF;
         ELSIF TG_OP = 'UPDATE' THEN
@@ -149,7 +150,8 @@ BEGIN
                OR NEW.match_character_name IS DISTINCT FROM OLD.match_character_name
                OR NEW.is_alive IS DISTINCT FROM OLD.is_alive
                OR NEW.elimination_order IS DISTINCT FROM OLD.elimination_order
-               OR NEW.killed_by_player_id IS DISTINCT FROM OLD.killed_by_player_id THEN
+               OR NEW.killed_by_player_id IS DISTINCT FROM OLD.killed_by_player_id
+               OR NEW.eliminations_count IS DISTINCT FROM OLD.eliminations_count THEN
                 RAISE EXCEPTION 'Sem permissão para alterar campos de partida diretamente';
             END IF;
         END IF;
@@ -835,7 +837,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
--- Mapa isolado em room_map_state (sem disparar Realtime em cascata na tabela rooms)
+-- Mapa isolado em room_map_state (reset_map e clear_markers restritos ao Anfitrião/Admin)
 CREATE OR REPLACE FUNCTION public.update_room_map_state(
     p_room_id VARCHAR(6),
     p_action TEXT,
@@ -851,17 +853,33 @@ DECLARE
     v_y NUMERIC;
     v_new_marker JSONB;
     v_updated_markers JSONB;
+    v_is_master BOOLEAN := false;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
     END IF;
 
     IF NOT public.is_user_in_room(p_room_id) AND NOT public.is_user_admin() THEN
-        RETURN json_build_object('success', false, 'error', 'Apenas jogadores na sala podem mover peças no mapa');
+        RETURN json_build_object('success', false, 'error', 'Apenas jogadores na sala podem interagir com o mapa');
     END IF;
 
     IF NOT EXISTS (SELECT 1 FROM public.rooms WHERE id = p_room_id AND is_active = true) THEN
         RETURN json_build_object('success', false, 'error', 'Sala não encontrada ou inativa');
+    END IF;
+
+    IF p_action IN ('reset_map', 'clear_markers') THEN
+        SELECT EXISTS (
+            SELECT 1
+            FROM public.rooms r
+            JOIN public.players p ON p.id = r.master_player_id
+            WHERE r.id = p_room_id
+              AND p.room_id = p_room_id
+              AND p.user_id = auth.uid()
+        ) INTO v_is_master;
+
+        IF NOT v_is_master AND NOT public.is_user_admin() THEN
+            RETURN json_build_object('success', false, 'error', 'Apenas o anfitrião da sala pode limpar o mapa');
+        END IF;
     END IF;
 
     INSERT INTO public.room_map_state (room_id, state, updated_at)
@@ -1086,6 +1104,7 @@ CREATE TRIGGER trg_player_delete_turn_advance
     EXECUTE FUNCTION public.handle_player_delete_turn_advance();
 
 -- RPC pública para gerenciar turnos da partida (next | set | shuffle)
+-- 'next' é liberado mesmo durante combate para evitar travamento caso o próximo jogador inicie combate antes
 CREATE OR REPLACE FUNCTION public.manage_room_turn(
     p_room_id VARCHAR(6),
     p_action TEXT DEFAULT 'next',
@@ -1133,13 +1152,6 @@ BEGIN
             RETURN json_build_object('success', false, 'error', 'Apenas o jogador do turno atual ou o anfitrião pode passar o turno');
         END IF;
 
-        IF EXISTS (
-            SELECT 1 FROM public.combat_notifications
-            WHERE room_id = p_room_id AND status IN ('pending', 'in_progress')
-        ) THEN
-            RETURN json_build_object('success', false, 'error', 'Encerre o combate ativo antes de passar o turno');
-        END IF;
-
         PERFORM public._advance_turn_internal(p_room_id, NULL);
 
     ELSIF p_action = 'set' THEN
@@ -1165,6 +1177,13 @@ BEGIN
     ELSIF p_action = 'shuffle' THEN
         IF NOT v_is_master AND NOT public.is_user_admin() THEN
             RETURN json_build_object('success', false, 'error', 'Apenas o anfitrião pode sortear a ordem de turnos');
+        END IF;
+
+        IF EXISTS (
+            SELECT 1 FROM public.combat_notifications
+            WHERE room_id = p_room_id AND status IN ('pending', 'in_progress')
+        ) THEN
+            RETURN json_build_object('success', false, 'error', 'Encerre o combate ativo antes de sortear a ordem de turnos');
         END IF;
 
         SELECT ARRAY(
@@ -1263,7 +1282,9 @@ BEGIN
         is_alive = true,
         killed_by_player_id = NULL,
         elimination_order = NULL,
+        eliminations_count = 0,
         exposed_cards = '[]'::jsonb,
+        characteristics = '{}'::jsonb,
         counters = CASE
             WHEN p.counters IS NOT NULL AND p.counters <> '{}'::jsonb THEN
                 jsonb_build_object(
@@ -1437,11 +1458,16 @@ BEGIN
             v_survival_points := COALESCE(v_player.elimination_order - 1, 0);
         END IF;
 
-        SELECT COUNT(*) INTO v_eliminations_made
-        FROM public.players
-        WHERE room_id = p_room_id
-          AND in_match = true
-          AND killed_by_player_id = v_player.id;
+        v_eliminations_made := GREATEST(
+            COALESCE(v_player.eliminations_count, 0),
+            (
+                SELECT COUNT(*)::INTEGER
+                FROM public.players
+                WHERE room_id = p_room_id
+                  AND in_match = true
+                  AND killed_by_player_id = v_player.id
+            )
+        );
 
         v_participant_user_id := v_player.user_id;
         IF v_participant_user_id IS NULL THEN
@@ -1503,6 +1529,7 @@ BEGIN
         is_alive = true,
         killed_by_player_id = NULL,
         elimination_order = NULL,
+        eliminations_count = 0,
         last_activity = NOW()
     WHERE room_id = p_room_id;
 
@@ -1514,6 +1541,79 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Helper interno: remove rodadas pendentes de Ataque de Oportunidade de um jogador eliminado
+CREATE OR REPLACE FUNCTION public._cleanup_opportunity_rounds_for_player(
+    p_room_id VARCHAR(6),
+    p_player_id UUID
+) RETURNS VOID AS $$
+DECLARE
+    v_combat RECORD;
+    v_new_rounds JSONB;
+    v_new_total INTEGER;
+    v_new_current INTEGER;
+    v_new_phase VARCHAR(20);
+BEGIN
+    FOR v_combat IN
+        SELECT *
+        FROM public.combat_notifications
+        WHERE room_id = p_room_id
+          AND status IN ('pending', 'in_progress')
+          AND round_data IS NOT NULL
+          AND jsonb_typeof(round_data) = 'array'
+        FOR UPDATE
+    LOOP
+        IF EXISTS (
+            SELECT 1
+            FROM jsonb_array_elements(v_combat.round_data) AS elem
+            WHERE elem->>'action_type' = 'opportunity'
+              AND elem->>'opportunity_attacker_id' = p_player_id::text
+              AND COALESCE((elem->>'completed')::boolean, false) = false
+        ) THEN
+            SELECT COALESCE(
+                jsonb_agg(
+                    jsonb_set(elem, '{round}', to_jsonb(rn::integer))
+                    ORDER BY rn
+                ),
+                '[]'::jsonb
+            )
+            INTO v_new_rounds
+            FROM (
+                SELECT elem, ROW_NUMBER() OVER (ORDER BY ord) AS rn
+                FROM jsonb_array_elements(v_combat.round_data) WITH ORDINALITY AS t(elem, ord)
+                WHERE NOT (
+                    elem->>'action_type' = 'opportunity'
+                    AND elem->>'opportunity_attacker_id' = p_player_id::text
+                    AND COALESCE((elem->>'completed')::boolean, false) = false
+                )
+            ) filtered;
+
+            v_new_total := jsonb_array_length(v_new_rounds);
+            v_new_phase := v_combat.combat_phase;
+            v_new_current := v_combat.current_round;
+
+            IF v_new_total = 0 THEN
+                UPDATE public.combat_notifications
+                SET status = 'cancelled', updated_at = NOW()
+                WHERE id = v_combat.id;
+            ELSE
+                IF v_new_current > v_new_total THEN
+                    v_new_current := v_new_total;
+                    v_new_phase := 'results';
+                END IF;
+
+                UPDATE public.combat_notifications
+                SET round_data = v_new_rounds,
+                    total_rounds = v_new_total,
+                    current_round = v_new_current,
+                    combat_phase = v_new_phase,
+                    updated_at = NOW()
+                WHERE id = v_combat.id;
+            END IF;
+        END IF;
+    END LOOP;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
+
 CREATE OR REPLACE FUNCTION public.declare_elimination(
     p_player_id UUID,
     p_killer_player_id UUID DEFAULT NULL
@@ -1522,7 +1622,6 @@ DECLARE
     v_player RECORD;
     v_elimination_order INTEGER;
     v_room_lock BIGINT;
-
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
@@ -1593,6 +1692,14 @@ BEGIN
         last_activity = NOW()
     WHERE id = p_player_id;
 
+    IF p_killer_player_id IS NOT NULL THEN
+        UPDATE public.players
+        SET eliminations_count = COALESCE(eliminations_count, 0) + 1,
+            last_activity = NOW()
+        WHERE id = p_killer_player_id
+          AND room_id = v_player.room_id;
+    END IF;
+
     UPDATE public.combat_notifications
     SET status = 'cancelled',
         updated_at = NOW()
@@ -1600,6 +1707,7 @@ BEGIN
       AND status IN ('pending', 'in_progress')
       AND (attacker_id = p_player_id OR defender_id = p_player_id);
 
+    PERFORM public._cleanup_opportunity_rounds_for_player(v_player.room_id, p_player_id);
     PERFORM public._advance_turn_internal(v_player.room_id, p_player_id);
 
     RETURN json_build_object(
@@ -1703,6 +1811,14 @@ BEGIN
         last_activity = NOW()
     WHERE id = p_player_id;
 
+    IF p_killer_player_id IS NOT NULL THEN
+        UPDATE public.players
+        SET eliminations_count = COALESCE(eliminations_count, 0) + 1,
+            last_activity = NOW()
+        WHERE id = p_killer_player_id
+          AND room_id = p_room_id;
+    END IF;
+
     UPDATE public.combat_notifications
     SET status = 'cancelled',
         updated_at = NOW()
@@ -1710,6 +1826,7 @@ BEGIN
       AND status IN ('pending', 'in_progress')
       AND (attacker_id = p_player_id OR defender_id = p_player_id);
 
+    PERFORM public._cleanup_opportunity_rounds_for_player(p_room_id, p_player_id);
     PERFORM public._advance_turn_internal(p_room_id, p_player_id);
 
     RETURN json_build_object(
@@ -1719,6 +1836,121 @@ BEGIN
     );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Ressuscita jogador eliminado mantendo o abate do eliminador e reajustando elimination_order
+CREATE OR REPLACE FUNCTION public.revive_player(
+    p_room_id VARCHAR(6),
+    p_player_id UUID,
+    p_revive_hp INTEGER DEFAULT 20
+) RETURNS JSON AS $$
+DECLARE
+    v_room RECORD;
+    v_target RECORD;
+    v_is_self BOOLEAN := false;
+    v_is_master BOOLEAN := false;
+    v_safe_hp INTEGER;
+    v_room_lock BIGINT;
+    v_next_turn_order JSONB;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Usuário não autenticado';
+    END IF;
+
+    SELECT * INTO v_room
+    FROM public.rooms
+    WHERE id = p_room_id
+    FOR UPDATE;
+
+    IF v_room IS NULL THEN
+        RAISE EXCEPTION 'Sala não encontrada';
+    END IF;
+
+    IF v_room.match_status IS DISTINCT FROM 'in_progress' THEN
+        RAISE EXCEPTION 'Não há partida ativa nesta sala';
+    END IF;
+
+    SELECT * INTO v_target
+    FROM public.players
+    WHERE id = p_player_id
+      AND room_id = p_room_id;
+
+    IF v_target IS NULL THEN
+        RAISE EXCEPTION 'Jogador não encontrado nesta sala';
+    END IF;
+
+    IF COALESCE(v_target.in_match, false) = false THEN
+        RAISE EXCEPTION 'Este jogador não está participando da partida atual';
+    END IF;
+
+    IF v_target.is_alive = true THEN
+        RAISE EXCEPTION 'Este jogador já está vivo na partida';
+    END IF;
+
+    v_is_self := (v_target.user_id IS NOT NULL AND v_target.user_id = auth.uid());
+
+    SELECT EXISTS (
+        SELECT 1 FROM public.players
+        WHERE id = v_room.master_player_id
+          AND room_id = p_room_id
+          AND user_id = auth.uid()
+    ) INTO v_is_master;
+
+    IF NOT v_is_self AND NOT v_is_master AND NOT public.is_user_admin() THEN
+        RAISE EXCEPTION 'Apenas o próprio jogador ou o anfitrião da sala pode ressuscitar este jogador';
+    END IF;
+
+    v_safe_hp := LEAST(GREATEST(COALESCE(p_revive_hp, 20), 1), 999);
+
+    v_room_lock := hashtext(p_room_id::text);
+    PERFORM pg_advisory_xact_lock(v_room_lock);
+
+    PERFORM set_config('app.allow_match_field_update', 'true', true);
+
+    IF v_target.elimination_order IS NOT NULL THEN
+        UPDATE public.players
+        SET elimination_order = elimination_order - 1
+        WHERE room_id = p_room_id
+          AND in_match = true
+          AND is_alive = false
+          AND elimination_order IS NOT NULL
+          AND elimination_order > v_target.elimination_order;
+    END IF;
+
+    UPDATE public.players
+    SET is_alive = true,
+        elimination_order = NULL,
+        killed_by_player_id = NULL,
+        counters = jsonb_set(
+            CASE
+                WHEN counters IS NOT NULL AND counters <> '{}'::jsonb THEN counters
+                ELSE jsonb_build_object('vida', v_safe_hp, 'vida_max', 20)
+            END,
+            '{vida}',
+            to_jsonb(v_safe_hp),
+            true
+        ),
+        last_activity = NOW()
+    WHERE id = p_player_id;
+
+    v_next_turn_order := COALESCE(v_room.turn_order, '[]'::jsonb);
+    IF NOT (v_next_turn_order @> to_jsonb(ARRAY[p_player_id::text])) THEN
+        v_next_turn_order := v_next_turn_order || to_jsonb(ARRAY[p_player_id::text]);
+    END IF;
+
+    UPDATE public.rooms
+    SET turn_order = v_next_turn_order,
+        current_turn_player_id = COALESCE(v_room.current_turn_player_id, p_player_id),
+        last_activity = NOW()
+    WHERE id = p_room_id;
+
+    RETURN json_build_object(
+        'success', true,
+        'player_id', p_player_id,
+        'player_name', v_target.name,
+        'revive_hp', v_safe_hp
+    );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.master_cancel_match(
     p_room_id VARCHAR(6)
@@ -1772,6 +2004,7 @@ BEGIN
         is_alive = true,
         killed_by_player_id = NULL,
         elimination_order = NULL,
+        eliminations_count = 0,
         last_activity = NOW()
     WHERE room_id = p_room_id;
 
@@ -1780,7 +2013,7 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- ================================
--- SEÇÃO 5: ATOMIC COMBAT FUNCTIONS (BLINDADAS — v5.9)
+-- SEÇÃO 5: ATOMIC COMBAT FUNCTIONS (BLINDADAS — v0.4)
 -- ================================
 
 CREATE OR REPLACE FUNCTION public.start_combat(
@@ -1865,7 +2098,6 @@ BEGIN
         v_group_id := NULL;
     END IF;
 
-    -- Se for Ataque Único, todos os defensores já entram direto na fase de rolagem
     v_is_single_attack := NOT COALESCE(p_allow_counter_attack, true);
     IF v_is_single_attack THEN
         v_initial_status := 'in_progress';
@@ -1981,7 +2213,6 @@ BEGIN
 
     v_round_data := COALESCE(p_round_data, '[]'::jsonb);
 
-    -- Preserva automaticamente o ataque compartilhado caso o atacante já tenha rolado
     IF v_combat.attacker_shared_roll IS NOT NULL
        AND COALESCE((v_combat.attacker_shared_roll->>'rolled')::boolean, false) = true
        AND jsonb_array_length(v_round_data) > 0
@@ -2003,7 +2234,6 @@ BEGIN
     RETURN json_build_object('success', true);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
-
 
 CREATE OR REPLACE FUNCTION public.update_combat_group_phase(
     p_combat_group_id UUID,
@@ -2800,7 +3030,6 @@ BEGIN
         RAISE EXCEPTION 'Usuário não encontrado';
     END IF;
 
-    -- Cancela combates ativos do usuário banido
     UPDATE public.combat_notifications cn
     SET status = 'cancelled',
         updated_at = NOW()
@@ -2810,7 +3039,6 @@ BEGIN
           OR cn.defender_id IN (SELECT id FROM public.players WHERE user_id = p_user_id)
       );
 
-    -- Remove imediatamente de salas sem partida; em partida ativa, desconecta (RLS impede reconexão)
     DELETE FROM public.players
     WHERE user_id = p_user_id
       AND COALESCE(in_match, false) = false;
@@ -3114,7 +3342,8 @@ BEGIN
         match_character_name = NULL,
         is_alive = true,
         killed_by_player_id = NULL,
-        elimination_order = NULL
+        elimination_order = NULL,
+        eliminations_count = 0
     WHERE room_id = p_room_id;
 
     PERFORM public._admin_log('force_end_match', NULL, p_room_id,
@@ -4299,6 +4528,7 @@ BEGIN
                 is_alive = true,
                 killed_by_player_id = NULL,
                 elimination_order = NULL,
+                eliminations_count = 0,
                 last_activity = NOW()
             WHERE room_id = v_room.id;
 
@@ -4350,26 +4580,31 @@ BEGIN
                 v_survival_points := COALESCE(v_player.elimination_order - 1, 0);
             END IF;
 
-            SELECT COUNT(*) INTO v_eliminations_made
-            FROM public.players
-            WHERE room_id = v_room.id
-              AND in_match = true
-              AND killed_by_player_id = v_player.id;
+            v_eliminations_made := GREATEST(
+                COALESCE(v_player.eliminations_count, 0),
+                (
+                    SELECT COUNT(*)::INTEGER
+                    FROM public.players
+                    WHERE room_id = v_room.id
+                      AND in_match = true
+                      AND killed_by_player_id = v_player.id
+                )
+            );
 
             v_participant_user_id := v_player.user_id;
             IF v_participant_user_id IS NULL THEN
-            SELECT CASE WHEN COUNT(*) = 1 THEN (ARRAY_AGG(id))[1] ELSE NULL END
-            INTO v_participant_user_id
-            FROM public.user_profiles
-            WHERE LOWER(TRIM(display_name)) = LOWER(TRIM(v_player.name));
+                SELECT CASE WHEN COUNT(*) = 1 THEN (ARRAY_AGG(id))[1] ELSE NULL END
+                INTO v_participant_user_id
+                FROM public.user_profiles
+                WHERE LOWER(TRIM(display_name)) = LOWER(TRIM(v_player.name));
 
-            IF v_participant_user_id IS NOT NULL AND EXISTS (
-                SELECT 1 FROM public.match_participants
-                WHERE match_id = v_match_id AND user_id = v_participant_user_id
-            ) THEN
-                v_participant_user_id := NULL;
+                IF v_participant_user_id IS NOT NULL AND EXISTS (
+                    SELECT 1 FROM public.match_participants
+                    WHERE match_id = v_match_id AND user_id = v_participant_user_id
+                ) THEN
+                    v_participant_user_id := NULL;
+                END IF;
             END IF;
-        END IF;
 
             INSERT INTO public.match_participants (
                 match_id, user_id, player_name, character_name,
@@ -4412,6 +4647,7 @@ BEGIN
             is_alive = true,
             killed_by_player_id = NULL,
             elimination_order = NULL,
+            eliminations_count = 0,
             last_activity = NOW()
         WHERE room_id = v_room.id;
 
@@ -4717,10 +4953,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
 
-
--- ================================================================
--- FASE 2: RPCs públicas de ranking (sem leitura direta de user_profiles)
--- ================================================================
 CREATE OR REPLACE FUNCTION public.get_public_leaderboard(
     p_type TEXT DEFAULT 'composite',
     p_limit INTEGER DEFAULT 50
@@ -4801,11 +5033,6 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
 
-REVOKE EXECUTE ON FUNCTION public.get_public_leaderboard(TEXT, INTEGER) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.get_public_leaderboard(TEXT, INTEGER) TO authenticated;
-REVOKE EXECUTE ON FUNCTION public.get_user_rank_position(UUID, TEXT) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.get_user_rank_position(UUID, TEXT) TO authenticated;
-
 -- ================================
 -- SEÇÃO 12: GRANTS, REVOKES, SEARCH_PATH, CRON & INITIAL SYNC
 -- ================================
@@ -4825,6 +5052,7 @@ BEGIN
               '_recalculate_player_stats',
               '_run_scheduled_maintenance',
               '_advance_turn_internal',
+              '_cleanup_opportunity_rounds_for_player',
               'touch_room_activity',
               'reset_turn_on_match_end',
               'cleanup_inactive_players',
@@ -4856,9 +5084,10 @@ BEGIN
                   'end_match',
                   'declare_elimination',
                   'master_eliminate_player',
+                  'revive_player',
                   'master_cancel_match',
                   'update_user_theme',
-                  'update_user_theme_preferences'
+                  'update_user_theme_preferences',
                   'get_players_brief_stats',
                   'get_public_leaderboard',
                   'get_user_rank_position',
@@ -4932,7 +5161,7 @@ END $$;
 
 -- Atualiza versão do schema e sincroniza estatísticas
 INSERT INTO public.app_settings (key, value, updated_at)
-VALUES ('schema_version', '0.3', NOW())
+VALUES ('schema_version', '0.4', NOW())
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW();
 
 DO $$
@@ -4948,4 +5177,4 @@ $$;
 
 NOTIFY pgrst, 'reload schema';
 
-SELECT 'TODAS AS FUNÇÕES E TRIGGERS v0.3.0 INSTALADAS!' AS status;
+SELECT 'TODAS AS FUNÇÕES E TRIGGERS v0.4 INSTALADAS!' AS status;

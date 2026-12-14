@@ -3,6 +3,7 @@ build
 .obfuscation-cache
 dist
 
+.next
 .env
 .env.local
 .env.*.local
