@@ -29,14 +29,33 @@ COMMENT ON TABLE public.admin_users IS 'Tabela de administradores ativos do sist
 
 CREATE OR REPLACE FUNCTION public.is_user_admin(p_user_id UUID DEFAULT NULL)
 RETURNS BOOLEAN AS $$
+DECLARE
+    v_caller_id UUID := auth.uid();
+    v_target_id UUID := COALESCE(p_user_id, v_caller_id);
 BEGIN
+    IF v_target_id IS NULL THEN
+        RETURN false;
+    END IF;
+
+    IF v_caller_id IS NOT NULL AND v_target_id <> v_caller_id THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.admin_users
+            WHERE user_id = v_caller_id AND is_active = true
+        ) THEN
+            RETURN false;
+        END IF;
+    END IF;
+
     RETURN EXISTS(
         SELECT 1 FROM public.admin_users
-        WHERE user_id = COALESCE(p_user_id, auth.uid())
+        WHERE user_id = v_target_id
           AND is_active = true
     );
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
+
+REVOKE EXECUTE ON FUNCTION public.is_user_admin(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_user_admin(UUID) TO authenticated;
 
 -- ================================
 -- 2. TABELA: user_profiles (Perfis de usuário + Tema da Conta)
@@ -62,6 +81,48 @@ ADD COLUMN IF NOT EXISTS theme_preferences JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 COMMENT ON COLUMN public.user_profiles.theme_preferences IS 'Customizações visuais do Studio de Temas (cor de destaque, textura, superfície, bordas, leitura e acessibilidade)';
 
+CREATE OR REPLACE FUNCTION public.is_user_banned(p_user_id UUID DEFAULT NULL)
+RETURNS BOOLEAN AS $$
+DECLARE
+    v_caller_id UUID := auth.uid();
+    v_target_id UUID := COALESCE(p_user_id, v_caller_id);
+BEGIN
+    IF v_target_id IS NULL THEN
+        RETURN false;
+    END IF;
+
+    IF v_caller_id IS NOT NULL AND v_target_id <> v_caller_id THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.admin_users
+            WHERE user_id = v_caller_id AND is_active = true
+        ) THEN
+            RETURN false;
+        END IF;
+    END IF;
+
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.user_profiles
+        WHERE id = v_target_id
+          AND banned_at IS NOT NULL
+    );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
+
+REVOKE EXECUTE ON FUNCTION public.is_user_banned(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_user_banned(UUID) TO authenticated;
+
+ALTER TABLE public.user_profiles
+    DROP CONSTRAINT IF EXISTS chk_user_profiles_theme_prefs_size;
+ALTER TABLE public.user_profiles
+    ADD CONSTRAINT chk_user_profiles_theme_prefs_size
+    CHECK (jsonb_typeof(theme_preferences) = 'object' AND octet_length(theme_preferences::text) <= 8192) NOT VALID;
+
+CREATE INDEX IF NOT EXISTS idx_user_profiles_norm_name
+    ON public.user_profiles(LOWER(TRIM(display_name)));
+CREATE INDEX IF NOT EXISTS idx_user_profiles_created_at
+    ON public.user_profiles(created_at DESC);
+
 ALTER TABLE public.user_profiles ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Public read user_profiles" ON public.user_profiles;
@@ -75,7 +136,9 @@ CREATE POLICY "Users can insert own profile" ON public.user_profiles
 
 DROP POLICY IF EXISTS "Users can update own profile" ON public.user_profiles;
 CREATE POLICY "Users can update own profile" ON public.user_profiles
-    FOR UPDATE USING (auth.uid() = id) WITH CHECK (auth.uid() = id);
+    FOR UPDATE
+    USING (auth.uid() = id AND NOT public.is_user_banned())
+    WITH CHECK (auth.uid() = id AND NOT public.is_user_banned());
 
 COMMENT ON TABLE public.user_profiles IS 'Perfis de usuários registrados (vinculados a auth.users). Campos de banimento são protegidos por trigger em 02-functions.sql';
 COMMENT ON COLUMN public.user_profiles.theme IS 'Tema de cores preferido salvo na conta do jogador (padrão: classic)';
@@ -112,7 +175,7 @@ ADD CONSTRAINT rooms_match_status_check
 CHECK (match_status IS NULL OR match_status IN ('in_progress'));
 
 ALTER TABLE public.rooms ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.rooms REPLICA IDENTITY FULL;
+ALTER TABLE public.rooms REPLICA IDENTITY DEFAULT;
 
 CREATE INDEX IF NOT EXISTS idx_rooms_active ON public.rooms(is_active);
 CREATE INDEX IF NOT EXISTS idx_rooms_last_activity ON public.rooms(last_activity);
@@ -179,6 +242,10 @@ ALTER TABLE public.players REPLICA IDENTITY FULL;
 CREATE OR REPLACE FUNCTION public.is_user_in_room(p_room_id VARCHAR(6))
 RETURNS BOOLEAN AS $$
 BEGIN
+    IF public.is_user_banned() THEN
+        RETURN false;
+    END IF;
+
     RETURN EXISTS (
         SELECT 1
         FROM public.players
@@ -234,21 +301,35 @@ CREATE POLICY "players_update_own" ON public.players
     FOR UPDATE
     USING (
         auth.uid() = user_id
-        AND NOT EXISTS (
-            SELECT 1 FROM public.user_profiles up
-            WHERE up.id = auth.uid() AND up.banned_at IS NOT NULL
-        )
+        AND NOT public.is_user_banned()
     )
     WITH CHECK (
         auth.uid() = user_id
-        AND NOT EXISTS (
-            SELECT 1 FROM public.user_profiles up
-            WHERE up.id = auth.uid() AND up.banned_at IS NOT NULL
-        )
+        AND NOT public.is_user_banned()
     );
 
 CREATE POLICY "players_delete_own" ON public.players
-    FOR DELETE USING (auth.uid() = user_id);
+    FOR DELETE USING (
+        auth.uid() = user_id
+        AND COALESCE(in_match, false) = false
+        AND NOT public.is_user_banned()
+    );
+
+ALTER TABLE public.players
+    DROP CONSTRAINT IF EXISTS chk_players_jsonb_size;
+ALTER TABLE public.players
+    ADD CONSTRAINT chk_players_jsonb_size
+    CHECK (
+        octet_length(COALESCE(counters, '{}'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(characteristics, '{}'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(additional_counters, '{}'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(exposed_cards, '[]'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(used_items, '[]'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(unlocked_items, '[]'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(character, '{}'::jsonb)::text) <= 131072
+        AND octet_length(COALESCE(selections, '{}'::jsonb)::text) <= 131072
+        AND octet_length(COALESCE(app_state, '{}'::jsonb)::text) <= 131072
+    ) NOT VALID;
 
 -- Deduplicação preventiva antes do índice único (room_id, user_id)
 DELETE FROM public.players p
@@ -267,14 +348,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_players_room_user
     ON public.players(room_id, user_id)
     WHERE user_id IS NOT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_players_room_id ON public.players(room_id);
-CREATE INDEX IF NOT EXISTS idx_players_status ON public.players(status);
-CREATE INDEX IF NOT EXISTS idx_players_is_connected ON public.players(is_connected);
+DROP INDEX IF EXISTS public.idx_players_room_id;
+DROP INDEX IF EXISTS public.idx_players_status;
+DROP INDEX IF EXISTS public.idx_players_is_connected;
+DROP INDEX IF EXISTS public.idx_players_is_alive;
+
 CREATE INDEX IF NOT EXISTS idx_players_last_activity ON public.players(last_activity);
 CREATE INDEX IF NOT EXISTS idx_players_room_connected ON public.players(room_id, is_connected);
 CREATE INDEX IF NOT EXISTS idx_players_user_id ON public.players(user_id);
-CREATE INDEX IF NOT EXISTS idx_players_is_alive ON public.players(is_alive);
 CREATE INDEX IF NOT EXISTS idx_players_room_in_match ON public.players(room_id, in_match);
+CREATE INDEX IF NOT EXISTS idx_players_room_match_alive ON public.players(room_id, in_match, is_alive);
 
 COMMENT ON TABLE public.players IS 'Jogadores conectados nas salas do jogo (apenas informações públicas na mesa)';
 COMMENT ON COLUMN public.players.actor_id IS 'ID público do personagem escolhido pelo jogador';
@@ -307,15 +390,45 @@ CREATE POLICY "player_private_select_own" ON public.player_private_state
 
 DROP POLICY IF EXISTS "player_private_insert_own" ON public.player_private_state;
 CREATE POLICY "player_private_insert_own" ON public.player_private_state
-    FOR INSERT WITH CHECK (auth.uid() = user_id);
+    FOR INSERT WITH CHECK (
+        auth.uid() = user_id
+        AND NOT public.is_user_banned()
+        AND EXISTS (
+            SELECT 1 FROM public.players p
+            WHERE p.id = player_id
+              AND p.user_id = auth.uid()
+        )
+    );
 
 DROP POLICY IF EXISTS "player_private_update_own" ON public.player_private_state;
 CREATE POLICY "player_private_update_own" ON public.player_private_state
-    FOR UPDATE USING (auth.uid() = user_id) WITH CHECK (auth.uid() = user_id);
+    FOR UPDATE
+    USING (auth.uid() = user_id AND NOT public.is_user_banned())
+    WITH CHECK (
+        auth.uid() = user_id
+        AND NOT public.is_user_banned()
+        AND EXISTS (
+            SELECT 1 FROM public.players p
+            WHERE p.id = player_id
+              AND p.user_id = auth.uid()
+        )
+    );
 
 DROP POLICY IF EXISTS "player_private_delete_own" ON public.player_private_state;
 CREATE POLICY "player_private_delete_own" ON public.player_private_state
-    FOR DELETE USING (auth.uid() = user_id);
+    FOR DELETE USING (auth.uid() = user_id AND NOT public.is_user_banned());
+
+ALTER TABLE public.player_private_state
+    DROP CONSTRAINT IF EXISTS chk_player_private_jsonb_size;
+ALTER TABLE public.player_private_state
+    ADD CONSTRAINT chk_player_private_jsonb_size
+    CHECK (
+        octet_length(COALESCE(selections, '{}'::jsonb)::text) <= 131072
+        AND octet_length(COALESCE(used_items, '[]'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(unlocked_items, '[]'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(notes, '{}'::jsonb)::text) <= 131072
+        AND octet_length(COALESCE(app_state, '{}'::jsonb)::text) <= 131072
+    ) NOT VALID;
 
 CREATE INDEX IF NOT EXISTS idx_player_private_state_user_id
     ON public.player_private_state(user_id);
@@ -461,15 +574,32 @@ CREATE POLICY "combat_update_admin_only" ON public.combat_notifications
 CREATE POLICY "combat_delete_admin_only" ON public.combat_notifications
     FOR DELETE USING (public.is_user_admin());
 
+ALTER TABLE public.combat_notifications
+    DROP CONSTRAINT IF EXISTS chk_combat_jsonb_size;
+ALTER TABLE public.combat_notifications
+    ADD CONSTRAINT chk_combat_jsonb_size
+    CHECK (
+        octet_length(COALESCE(attack_data, '{}'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(defender_weapon, '{}'::jsonb)::text) <= 65536
+        AND octet_length(COALESCE(round_data, '[]'::jsonb)::text) <= 131072
+    ) NOT VALID;
+
+DROP INDEX IF EXISTS public.idx_combat_round_data;
+DROP INDEX IF EXISTS public.idx_combat_opportunity_attacks;
+
 CREATE INDEX IF NOT EXISTS idx_combat_room_id ON public.combat_notifications(room_id);
 CREATE INDEX IF NOT EXISTS idx_combat_attacker ON public.combat_notifications(attacker_id);
 CREATE INDEX IF NOT EXISTS idx_combat_defender ON public.combat_notifications(defender_id);
 CREATE INDEX IF NOT EXISTS idx_combat_status ON public.combat_notifications(status);
 CREATE INDEX IF NOT EXISTS idx_combat_phase ON public.combat_notifications(combat_phase);
 CREATE INDEX IF NOT EXISTS idx_combat_created_at ON public.combat_notifications(created_at);
-CREATE INDEX IF NOT EXISTS idx_combat_round_data ON public.combat_notifications USING GIN (round_data);
-CREATE INDEX IF NOT EXISTS idx_combat_opportunity_attacks ON public.combat_notifications USING GIN (opportunity_attacks_used);
 CREATE INDEX IF NOT EXISTS idx_combat_group_id ON public.combat_notifications(combat_group_id);
+CREATE INDEX IF NOT EXISTS idx_combat_room_active
+    ON public.combat_notifications(room_id, status)
+    WHERE status IN ('pending', 'in_progress');
+CREATE INDEX IF NOT EXISTS idx_combat_group_active
+    ON public.combat_notifications(combat_group_id)
+    WHERE combat_group_id IS NOT NULL;
 
 COMMENT ON TABLE public.combat_notifications IS 'Combates entre jogadores, incluindo sistema de espectadores e ataques de oportunidade (modificados exclusivamente via RPCs SECURITY DEFINER)';
 COMMENT ON COLUMN public.combat_notifications.round_data IS 'Array JSON com dados de cada rodada: [{round, action_type, who_acts, opportunity_attacker_id, opportunity_attacker_name, opportunity_weapon, opportunity_target, attacker, defender, completed}]';
@@ -529,6 +659,7 @@ DROP POLICY IF EXISTS "Authenticated insert match_history" ON public.match_histo
 
 CREATE INDEX IF NOT EXISTS idx_match_history_ended ON public.match_history(ended_at DESC);
 CREATE INDEX IF NOT EXISTS idx_match_history_room ON public.match_history(room_id);
+CREATE INDEX IF NOT EXISTS idx_match_history_players_ended ON public.match_history(total_players DESC, ended_at DESC);
 
 COMMENT ON TABLE public.match_history IS 'Histórico de partidas concluídas (gravado exclusivamente por RPCs SECURITY DEFINER)';
 
@@ -577,6 +708,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_match_participants_match_user
 
 CREATE INDEX IF NOT EXISTS idx_match_participants_user ON public.match_participants(user_id);
 CREATE INDEX IF NOT EXISTS idx_match_participants_match ON public.match_participants(match_id);
+CREATE INDEX IF NOT EXISTS idx_match_participants_elims ON public.match_participants(eliminations_made DESC);
 CREATE INDEX IF NOT EXISTS idx_match_participants_killed_by_user
     ON public.match_participants(killed_by_user_id)
     WHERE killed_by_user_id IS NOT NULL;
@@ -652,14 +784,14 @@ BEGIN
         WHERE contype = 'f'
           AND connamespace = 'public'::regnamespace
           AND conrelid::regclass::text IN (
-              'user_profiles',
-              'user_stats',
-              'player_private_state',
-              'admin_users',
-              'admin_audit_log',
-              'match_history',
-              'match_participants',
-              'players'
+              'user_profiles', 'public.user_profiles',
+              'user_stats', 'public.user_stats',
+              'player_private_state', 'public.player_private_state',
+              'admin_users', 'public.admin_users',
+              'admin_audit_log', 'public.admin_audit_log',
+              'match_history', 'public.match_history',
+              'match_participants', 'public.match_participants',
+              'players', 'public.players'
           )
           AND confrelid::regclass::text IN ('auth.users', 'user_profiles', 'public.user_profiles')
     LOOP
@@ -694,6 +826,16 @@ ALTER TABLE public.match_history
 ALTER TABLE public.match_participants
     ADD CONSTRAINT fk_match_participants_user
     FOREIGN KEY (user_id) REFERENCES public.user_profiles(id) ON DELETE SET NULL;
+
+-- Limpa eventuais user_id órfãos em players antes de recriar a FK
+UPDATE public.players p
+SET user_id = NULL
+WHERE p.user_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = p.user_id);
+
+ALTER TABLE public.players
+    ADD CONSTRAINT fk_players_auth_user
+    FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 
 ALTER TABLE public.match_participants
     ADD CONSTRAINT fk_match_participants_killed_by_user

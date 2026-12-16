@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminService, formatAdminDate, toDatetimeLocalValue } from '../../services/adminService';
-import BaseModal from '../../components/BaseModal';
+import AdminUserModals from './AdminUserModals';
 
 const EMPTY_NEW_MATCH = () => ({
   existingId: '',
@@ -324,7 +324,7 @@ const AdminUsersTab = ({
           !editMatch.is_winner && editMatch.elimination_order !== ''
             ? parseInt(editMatch.elimination_order, 10)
             : null,
-        p_killed_by: editMatch.killed_by_player_name.trim() || null,
+        p_killed_by: !editMatch.is_winner ? editMatch.killed_by_player_name.trim() || null : null,
         p_survival_points: parseInt(editMatch.survival_points, 10) || 0,
         p_eliminations: parseInt(editMatch.eliminations_made, 10) || 0,
         p_total_players: parseInt(editMatch.total_players, 10) || null,
@@ -536,8 +536,11 @@ const AdminUsersTab = ({
                       { key: 'composite_score', label: 'Score', step: 0.01 }
                     ].map((field) => (
                       <div key={field.key} className="text-center">
-                        <label className="block text-xs text-kod-muted mb-1">{field.label}</label>
+                        <label htmlFor={`admin-stat-${field.key}`} className="block text-xs text-kod-muted mb-1">
+                          {field.label}
+                        </label>
                         <input
+                          id={`admin-stat-${field.key}`}
                           type="number"
                           step={field.step}
                           min="0"
@@ -598,8 +601,11 @@ const AdminUsersTab = ({
                   >
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                       <div>
-                        <label className="block text-xs text-kod-muted mb-1">ID de Partida Existente (opcional)</label>
+                        <label htmlFor="admin-new-match-existing-id" className="block text-xs text-kod-muted mb-1">
+                          ID de Partida Existente (opcional)
+                        </label>
                         <input
+                          id="admin-new-match-existing-id"
                           type="text"
                           className="kod-input py-1.5 text-xs"
                           placeholder="Vazio = criar nova"
@@ -608,8 +614,11 @@ const AdminUsersTab = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-xs text-kod-muted mb-1">Nome da Sala</label>
+                        <label htmlFor="admin-new-match-room-name" className="block text-xs text-kod-muted mb-1">
+                          Nome da Sala
+                        </label>
                         <input
+                          id="admin-new-match-room-name"
                           type="text"
                           className="kod-input py-1.5 text-xs"
                           value={newMatch.roomName}
@@ -618,8 +627,11 @@ const AdminUsersTab = ({
                         />
                       </div>
                       <div>
-                        <label className="block text-xs text-kod-muted mb-1">Personagem</label>
+                        <label htmlFor="admin-new-match-character" className="block text-xs text-kod-muted mb-1">
+                          Personagem
+                        </label>
                         <select
+                          id="admin-new-match-character"
                           className="kod-input py-1.5 text-xs"
                           value={newMatch.characterName}
                           onChange={(e) => setNewMatch((m) => ({ ...m, characterName: e.target.value }))}
@@ -914,7 +926,7 @@ const AdminUsersTab = ({
           <div className="flex flex-wrap items-center gap-3">
             <input
               type="text"
-              className="kod-input py-1.5 text-sm flex-1 min-w-[200px]"
+              className="kod-input py-1.5 text-sm flex-1 min-w-50"
               placeholder="Buscar por nome..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -1001,13 +1013,17 @@ const AdminUsersTab = ({
                             {formatAdminDate(u.created_at)}
                           </time>
                         </td>
-                        <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
+                        <td className="py-2.5 px-4">
                           <div className="flex gap-1">
                             <button
                               type="button"
                               className="kod-btn kod-btn-outline border-kod-primary text-kod-primary py-0.5 px-2 text-xs"
                               title="Gerenciar"
-                              onClick={() => openUserDetail(u.id)}
+                              aria-label={`Gerenciar ${u.display_name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openUserDetail(u.id);
+                              }}
                             >
                               ✏️
                             </button>
@@ -1018,7 +1034,11 @@ const AdminUsersTab = ({
                                     type="button"
                                     className="kod-btn kod-btn-outline border-kod-success text-kod-success py-0.5 px-2 text-xs"
                                     title="Desbanir"
-                                    onClick={() => handleUnban(u.id, u.display_name)}
+                                    aria-label={`Desbanir ${u.display_name}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleUnban(u.id, u.display_name);
+                                    }}
                                   >
                                     ✅
                                   </button>
@@ -1027,7 +1047,9 @@ const AdminUsersTab = ({
                                     type="button"
                                     className="kod-btn kod-btn-outline border-kod-warning text-kod-warning py-0.5 px-2 text-xs"
                                     title="Banir"
-                                    onClick={() => {
+                                    aria-label={`Banir ${u.display_name}`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
                                       setBanReason('Violação das regras');
                                       setBanTarget({ id: u.id, name: u.display_name });
                                     }}
@@ -1039,7 +1061,9 @@ const AdminUsersTab = ({
                                   type="button"
                                   className="kod-btn kod-btn-secondary py-0.5 px-2 text-xs"
                                   title="Mudar senha"
-                                  onClick={() => {
+                                  aria-label={`Mudar senha de ${u.display_name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
                                     setNewPassword('');
                                     setPassTarget({ id: u.id, name: u.display_name });
                                   }}
@@ -1050,7 +1074,11 @@ const AdminUsersTab = ({
                                   type="button"
                                   className="kod-btn kod-btn-outline border-kod-danger text-kod-danger py-0.5 px-2 text-xs"
                                   title="Deletar"
-                                  onClick={() => handleDeleteUser(u.id, u.display_name)}
+                                  aria-label={`Deletar conta de ${u.display_name}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteUser(u.id, u.display_name);
+                                  }}
                                 >
                                   🗑️
                                 </button>
@@ -1068,229 +1096,24 @@ const AdminUsersTab = ({
         </section>
       )}
 
-      {/* Modal: Banir */}
-      <BaseModal
-        show={Boolean(banTarget)}
-        onClose={() => !savingAction && setBanTarget(null)}
-        title="🚫 Banir Usuário"
-        borderVariant="danger"
-        disableClose={savingAction}
-        footer={
-          <>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-secondary"
-              disabled={savingAction}
-              onClick={() => setBanTarget(null)}
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-danger font-bold"
-              disabled={savingAction}
-              onClick={handleConfirmBan}
-            >
-              {savingAction ? '⏳ Banindo...' : 'Banir'}
-            </button>
-          </>
-        }
-      >
-        <p className="text-sm text-kod-main mb-3">
-          Banir <strong>{banTarget?.name}</strong>?
-        </p>
-        <label htmlFor="admin-ban-reason" className="block text-xs font-semibold text-kod-main mb-1">
-          Motivo:
-        </label>
-        <textarea
-          id="admin-ban-reason"
-          className="kod-input text-sm"
-          rows={3}
-          value={banReason}
-          onChange={(e) => setBanReason(e.target.value)}
-        />
-      </BaseModal>
-
-      {/* Modal: Mudar Senha */}
-      <BaseModal
-        show={Boolean(passTarget)}
-        onClose={() => !savingAction && setPassTarget(null)}
-        title="🔑 Mudar Senha"
-        borderVariant="primary"
-        disableClose={savingAction}
-        footer={
-          <>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-secondary"
-              disabled={savingAction}
-              onClick={() => setPassTarget(null)}
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-primary font-bold"
-              disabled={savingAction}
-              onClick={handleConfirmPassword}
-            >
-              {savingAction ? '⏳ Alterando...' : 'Alterar Senha'}
-            </button>
-          </>
-        }
-      >
-        <p className="text-sm text-kod-main mb-2">
-          Nova senha para <strong>{passTarget?.name}</strong>:
-        </p>
-        <input
-          type="password"
-          className="kod-input text-sm"
-          placeholder="Mínimo 6 caracteres"
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          minLength={6}
-        />
-      </BaseModal>
-
-      {/* Modal: Editar Participação Individual */}
-      <BaseModal
-        show={Boolean(editMatch)}
-        onClose={() => !savingAction && setEditMatch(null)}
-        title="✏️ Editar Participação na Partida"
-        borderVariant="primary"
-        size="lg"
-        disableClose={savingAction}
-        footer={
-          <>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-secondary"
-              disabled={savingAction}
-              onClick={() => setEditMatch(null)}
-            >
-              Cancelar
-            </button>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-primary font-bold"
-              disabled={savingAction}
-              onClick={handleSaveEditMatch}
-            >
-              {savingAction ? '⏳ Salvando...' : '💾 Salvar e Recalcular'}
-            </button>
-          </>
-        }
-      >
-        {editMatch && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Nome da Sala</label>
-                <input
-                  type="text"
-                  className="kod-input py-1.5 text-sm"
-                  value={editMatch.room_name}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, room_name: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Personagem</label>
-                <select
-                  className="kod-input py-1.5 text-sm"
-                  value={editMatch.character_name}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, character_name: e.target.value }))}
-                >
-                  <option value="">— Selecionar —</option>
-                  {characterNames.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                  {editMatch.character_name && !characterNames.includes(editMatch.character_name) && (
-                    <option value={editMatch.character_name}>{editMatch.character_name}</option>
-                  )}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Ordem de Eliminação</label>
-                <input
-                  type="number"
-                  className="kod-input py-1.5 text-sm"
-                  min={1}
-                  value={editMatch.elimination_order}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, elimination_order: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Eliminado por</label>
-                <input
-                  type="text"
-                  className="kod-input py-1.5 text-sm"
-                  value={editMatch.killed_by_player_name}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, killed_by_player_name: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Jogadores</label>
-                <input
-                  type="number"
-                  className="kod-input py-1.5 text-sm"
-                  min={1}
-                  max={30}
-                  value={editMatch.total_players}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, total_players: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Pts Sobrev.</label>
-                <input
-                  type="number"
-                  className="kod-input py-1.5 text-sm"
-                  min={0}
-                  value={editMatch.survival_points}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, survival_points: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Kills</label>
-                <input
-                  type="number"
-                  className="kod-input py-1.5 text-sm"
-                  min={0}
-                  value={editMatch.eliminations_made}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, eliminations_made: e.target.value }))}
-                />
-              </div>
-              <div>
-                <label className="block text-xs text-kod-main mb-1">Data</label>
-                <input
-                  type="datetime-local"
-                  className="kod-input py-1.5 text-xs"
-                  value={editMatch.ended_at}
-                  onChange={(e) => setEditMatch((m) => ({ ...m, ended_at: e.target.value }))}
-                />
-              </div>
-            </div>
-
-            <label className="inline-flex items-center gap-2 text-xs font-bold text-white cursor-pointer pt-1">
-              <input
-                id="admin-edit-match-winner"
-                type="checkbox"
-                className="w-4 h-4 accent-kod-success"
-                checked={editMatch.is_winner}
-                onChange={(e) => setEditMatch((m) => ({ ...m, is_winner: e.target.checked }))}
-              />
-              <span>🏆 Vencedor da Partida</span>
-            </label>
-          </div>
-        )}
-      </BaseModal>
+      <AdminUserModals
+        savingAction={savingAction}
+        banTarget={banTarget}
+        banReason={banReason}
+        onChangeBanReason={setBanReason}
+        onCloseBan={() => setBanTarget(null)}
+        onConfirmBan={handleConfirmBan}
+        passTarget={passTarget}
+        newPassword={newPassword}
+        onChangeNewPassword={setNewPassword}
+        onClosePassword={() => setPassTarget(null)}
+        onConfirmPassword={handleConfirmPassword}
+        editMatch={editMatch}
+        characterNames={characterNames}
+        onChangeEditMatch={setEditMatch}
+        onCloseEditMatch={() => setEditMatch(null)}
+        onSaveEditMatch={handleSaveEditMatch}
+      />
     </>
   );
 };

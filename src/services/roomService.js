@@ -74,9 +74,14 @@ let authTokenListenerBound = false;
 function ensureAuthTokenListener() {
   if (authTokenListenerBound || typeof window === 'undefined') return;
   try {
-    supabase.auth.getSession().then(({ data }) => {
-      cachedAccessToken = data?.session?.access_token || null;
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        cachedAccessToken = data?.session?.access_token || null;
+      })
+      .catch(() => {
+        cachedAccessToken = null;
+      });
     supabase.auth.onAuthStateChange((_event, session) => {
       cachedAccessToken = session?.access_token || null;
     });
@@ -119,6 +124,17 @@ class DebouncedWriter {
       clearTimeout(existing.timer);
     }
 
+    // Mescla objetos pendentes na mesma chave para não descartar campos de escritas anteriores
+    const mergedValue =
+      existing?.value &&
+      typeof existing.value === 'object' &&
+      !Array.isArray(existing.value) &&
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value)
+        ? { ...existing.value, ...value }
+        : value;
+
     const timer = setTimeout(async () => {
       const entry = this.pending.get(key);
       if (!entry) return;
@@ -130,18 +146,33 @@ class DebouncedWriter {
       }
     }, delayMs);
 
-    this.pending.set(key, { value, writeFn, keepaliveFn, timer });
+    this.pending.set(key, { value: mergedValue, writeFn, keepaliveFn, timer });
+  }
+
+  cancelPlayer(playerId) {
+    if (!playerId) return;
+    for (const [key, entry] of this.pending.entries()) {
+      if (key.includes(playerId)) {
+        clearTimeout(entry.timer);
+        this.pending.delete(key);
+      }
+    }
   }
 
   async flushPlayer(playerId) {
     const playerEntries = [...this.pending.entries()].filter(([key]) => key.includes(playerId));
-    await Promise.allSettled(
+    const settled = await Promise.allSettled(
       playerEntries.map(([key, entry]) => {
         clearTimeout(entry.timer);
         this.pending.delete(key);
         return entry.writeFn(entry.value);
       })
     );
+    settled.forEach((res) => {
+      if (res.status === 'rejected') {
+        console.warn('Erro ao descarregar escrita pendente do jogador:', res.reason);
+      }
+    });
   }
 
   async flushAll() {
@@ -194,6 +225,19 @@ function withTimeout(promise, timeoutMs = 10000) {
   return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timerId));
 }
 
+const NON_RETRYABLE_PG_CODES = new Set([
+  'P0001', // RAISE EXCEPTION (regra de negócio)
+  '42501', // Permissão / RLS negada
+  '23505', // Unique violation
+  '23503', // Foreign key violation
+  '23514', // Check constraint violation
+  '22P02', // Invalid text representation
+  '22001', // String data right truncation
+  'PGRST116', // 0 rows matched on .single()
+  'PGRST202', // RPC function not found
+  'PGRST204' // Column not found
+]);
+
 async function withRetry(operation, maxRetries = 2, timeoutMs = 10000) {
   let lastError;
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -201,11 +245,12 @@ async function withRetry(operation, maxRetries = 2, timeoutMs = 10000) {
       return await withTimeout(operation(), timeoutMs);
     } catch (error) {
       lastError = error;
-      if (error?.code === 'P0001') {
+      if (NON_RETRYABLE_PG_CODES.has(error?.code)) {
         throw error;
       }
       const msg = error?.message || '';
-      if (msg.includes('JWT') || error?.code === 'PGRST301') {
+      const isJwtError = msg.includes('JWT') || error?.code === 'PGRST301';
+      if (isJwtError) {
         try {
           await supabase.auth.refreshSession();
         } catch (_) {
@@ -377,16 +422,8 @@ export class RoomService {
     }
   }
 
-  static async joinRoom(roomId, playerName, character = null, forceNewPlayer = false, userId = null) {
+  static async joinRoom(roomId, playerName) {
     try {
-      const rl = rateLimiter.check('joinRoom', 3000);
-      if (!rl.allowed) {
-        return {
-          success: false,
-          error: `Aguarde ${Math.ceil(rl.retryAfterMs / 1000)}s antes de tentar novamente.`
-        };
-      }
-
       const nameResult = validatePlayerName(playerName);
       if (!nameResult.valid) {
         return { success: false, error: nameResult.error };
@@ -396,10 +433,21 @@ export class RoomService {
         return { success: false, error: roomIdResult.error };
       }
 
-      const { data, error } = await supabase.rpc('join_room', {
-        p_room_id: roomIdResult.sanitized,
-        p_player_name: nameResult.sanitized
-      });
+      const rl = rateLimiter.check('joinRoom', 3000);
+      if (!rl.allowed) {
+        return {
+          success: false,
+          error: `Aguarde ${Math.ceil(rl.retryAfterMs / 1000)}s antes de tentar novamente.`
+        };
+      }
+
+      const { data, error } = await withTimeout(
+        supabase.rpc('join_room', {
+          p_room_id: roomIdResult.sanitized,
+          p_player_name: nameResult.sanitized
+        }),
+        12000
+      );
 
       if (error || !data?.success) {
         throw new Error(error?.message || 'Erro ao entrar na sala');
@@ -447,24 +495,25 @@ export class RoomService {
     }
   }
 
-  static async leaveRoom(playerId, { preserveForMatch = false } = {}) {
+  static async leaveRoom(playerId, { preserveForMatch = false, roomId = null } = {}) {
     try {
+      debouncedWriter.cancelPlayer(playerId);
+
       if (preserveForMatch) {
         const { error } = await supabase
           .from('players')
-          .update({
-            is_connected: false,
-            last_activity: new Date().toISOString()
-          })
+          .update({ is_connected: false })
           .eq('id', playerId);
 
         if (error) throw error;
+        queryCache.clear(roomId ? `players_${roomId}` : undefined);
         return { success: true };
       }
 
       const { error } = await supabase.from('players').delete().eq('id', playerId);
 
       if (error) throw error;
+      queryCache.clear(roomId ? `players_${roomId}` : undefined);
       return { success: true };
     } catch (error) {
       console.error('Erro ao sair da sala:', error);
@@ -492,6 +541,12 @@ export class RoomService {
 
   static async createRoomWithHost(roomName, masterName) {
     try {
+      const roomNameResult = validateRoomName(roomName);
+      if (!roomNameResult.valid) return { success: false, error: roomNameResult.error };
+
+      const masterNameResult = validatePlayerName(masterName);
+      if (!masterNameResult.valid) return { success: false, error: masterNameResult.error };
+
       const rl = rateLimiter.check('createRoom', 5000);
       if (!rl.allowed) {
         return {
@@ -500,16 +555,13 @@ export class RoomService {
         };
       }
 
-      const roomNameResult = validateRoomName(roomName);
-      if (!roomNameResult.valid) return { success: false, error: roomNameResult.error };
-
-      const masterNameResult = validatePlayerName(masterName);
-      if (!masterNameResult.valid) return { success: false, error: masterNameResult.error };
-
-      const { data, error } = await supabase.rpc('create_room_with_host', {
-        p_room_name: roomNameResult.sanitized,
-        p_master_name: masterNameResult.sanitized
-      });
+      const { data, error } = await withTimeout(
+        supabase.rpc('create_room_with_host', {
+          p_room_name: roomNameResult.sanitized,
+          p_master_name: masterNameResult.sanitized
+        }),
+        12000
+      );
 
       if (error || !data?.success) {
         throw new Error(error?.message || 'Erro ao criar sala');
@@ -648,7 +700,7 @@ export class RoomService {
 
       if (error) throw error;
 
-      if (data && data.user_id && user && data.user_id !== user.id) {
+      if (data?.user_id && user && data.user_id !== user.id) {
         return { success: true, player: null };
       }
 
@@ -661,19 +713,7 @@ export class RoomService {
 
   static async reconnectPlayer(playerId) {
     try {
-      const {
-        data: { session }
-      } = await supabase.auth.getSession();
-      const authenticatedUserId = session?.user?.id || null;
-
-      const updatePayload = {
-        is_connected: true
-      };
-      if (authenticatedUserId) {
-        updatePayload.user_id = authenticatedUserId;
-      }
-
-      return await this.updatePlayerFields(playerId, updatePayload);
+      return await this.updatePlayerFields(playerId, { is_connected: true });
     } catch (error) {
       console.error('Erro ao reconectar jogador:', error);
       return { success: false, error: error.message };
@@ -714,13 +754,12 @@ export class RoomService {
 
   static async startMatch(roomId) {
     try {
-      await withRetry(
-        async () => {
+      await withTimeout(
+        (async () => {
           const { error } = await supabase.rpc('start_match', { p_room_id: roomId });
           if (error) throw error;
-        },
-        1,
-        10000
+        })(),
+        12000
       );
       queryCache.clear(`players_${roomId}`);
       return { success: true };
@@ -732,24 +771,28 @@ export class RoomService {
 
   static async declareElimination(playerId, killerPlayerId = null) {
     try {
-      await withRetry(
-        async () => {
-          const { error } = await supabase.rpc('declare_elimination', {
+      const data = await withTimeout(
+        (async () => {
+          const res = await supabase.rpc('declare_elimination', {
             p_player_id: playerId,
             p_killer_player_id: killerPlayerId
           });
-          if (error) throw error;
-        },
-        1,
-        10000
+          if (res.error) throw res.error;
+          return res.data;
+        })(),
+        12000
       );
 
-      const { data: player } = await supabase.from('players').select('room_id').eq('id', playerId).single();
-      if (player) {
-        queryCache.clear(`players_${player.room_id}`);
+      let roomId = data?.room_id || null;
+      if (!roomId) {
+        const { data: player } = await supabase.from('players').select('room_id').eq('id', playerId).maybeSingle();
+        roomId = player?.room_id || null;
+      }
+      if (roomId) {
+        queryCache.clear(`players_${roomId}`);
       }
 
-      return { success: true };
+      return { success: true, data };
     } catch (error) {
       console.error('Erro ao declarar eliminação:', error);
       return { success: false, error: error.message };
@@ -758,8 +801,8 @@ export class RoomService {
 
   static async masterEliminatePlayer(roomId, playerId, killerPlayerId = null) {
     try {
-      const data = await withRetry(
-        async () => {
+      const data = await withTimeout(
+        (async () => {
           const res = await supabase.rpc('master_eliminate_player', {
             p_room_id: roomId,
             p_player_id: playerId,
@@ -767,9 +810,8 @@ export class RoomService {
           });
           if (res.error) throw res.error;
           return res.data;
-        },
-        1,
-        10000
+        })(),
+        12000
       );
       queryCache.clear(`players_${roomId}`);
       return { success: true, data };
@@ -782,8 +824,8 @@ export class RoomService {
   static async revivePlayer(roomId, playerId, reviveHp = 20) {
     try {
       const safeHp = Math.max(1, Math.min(999, Math.floor(Number(reviveHp) || 20)));
-      const data = await withRetry(
-        async () => {
+      const data = await withTimeout(
+        (async () => {
           const res = await supabase.rpc('revive_player', {
             p_room_id: roomId,
             p_player_id: playerId,
@@ -791,9 +833,8 @@ export class RoomService {
           });
           if (res.error) throw res.error;
           return res.data;
-        },
-        1,
-        10000
+        })(),
+        12000
       );
       queryCache.clear(`players_${roomId}`);
       return { success: true, data };
@@ -805,14 +846,13 @@ export class RoomService {
 
   static async declareVictory(roomId) {
     try {
-      const data = await withRetry(
-        async () => {
+      const data = await withTimeout(
+        (async () => {
           const res = await supabase.rpc('end_match', { p_room_id: roomId });
           if (res.error) throw res.error;
           return res.data;
-        },
-        1,
-        10000
+        })(),
+        12000
       );
       queryCache.clear(`players_${roomId}`);
       authService.clearLeaderboardCache();
@@ -826,13 +866,12 @@ export class RoomService {
 
   static async cancelMatch(roomId) {
     try {
-      await withRetry(
-        async () => {
+      await withTimeout(
+        (async () => {
           const { error } = await supabase.rpc('master_cancel_match', { p_room_id: roomId });
           if (error) throw error;
-        },
-        1,
-        10000
+        })(),
+        12000
       );
       queryCache.clear(`players_${roomId}`);
       return { success: true };
@@ -844,9 +883,9 @@ export class RoomService {
 
   static async resetPlayerForLobby(playerId) {
     try {
-      await debouncedWriter.flushPlayer(playerId);
+      debouncedWriter.cancelPlayer(playerId);
 
-      await this.savePrivateState(playerId, {
+      const privRes = await this.savePrivateState(playerId, {
         actor_id: null,
         selections: {},
         used_items: [],
@@ -854,6 +893,9 @@ export class RoomService {
         notes: {},
         app_state: {}
       });
+      if (!privRes.success) {
+        return { success: false, error: privRes.error || 'Erro ao limpar estado privado do jogador' };
+      }
 
       return await this.updatePlayerFields(playerId, {
         actor_id: null,

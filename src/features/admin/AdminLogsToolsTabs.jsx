@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { adminService, formatAdminDate } from '../../services/adminService';
 
 const ACTION_LABELS = {

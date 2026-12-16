@@ -1,6 +1,8 @@
 const { verifyAdmin, getServiceClient } = require('./_middleware');
 
 module.exports = async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não permitido' });
   }
@@ -29,12 +31,14 @@ module.exports = async function handler(req, res) {
     const serviceClient = getServiceClient();
 
     // Não permitir deletar outro administrador
-    const { data: isTargetAdmin } = await serviceClient
+    const { data: isTargetAdmin, error: targetAdminErr } = await serviceClient
       .from('admin_users')
       .select('user_id')
       .eq('user_id', userId)
       .eq('is_active', true)
       .maybeSingle();
+
+    if (targetAdminErr) throw targetAdminErr;
 
     if (isTargetAdmin) {
       return res.status(403).json({ error: 'Não é possível deletar um administrador' });
@@ -56,12 +60,15 @@ module.exports = async function handler(req, res) {
     await serviceClient.from('players').delete().eq('user_id', userId);
 
     // 3. Registra no log de auditoria
-    await serviceClient.from('admin_audit_log').insert({
+    const { error: auditErr } = await serviceClient.from('admin_audit_log').insert({
       admin_user_id: auth.user.id,
       action: 'delete_user',
       target_user_id: userId,
       details: { display_name: targetProfile?.display_name || null }
     });
+    if (auditErr) {
+      console.warn('Falha ao registrar delete_user em admin_audit_log:', auditErr.message);
+    }
 
     return res.status(200).json({
       success: true,
@@ -70,7 +77,7 @@ module.exports = async function handler(req, res) {
   } catch (err) {
     console.error('Erro ao deletar usuário:', err);
     return res.status(500).json({
-      error: err?.message || 'Erro interno do servidor ao deletar usuário'
+      error: 'Erro interno do servidor ao deletar usuário'
     });
   }
 };

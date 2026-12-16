@@ -1,7 +1,8 @@
-import React, { useState, useRef, useEffect, useCallback, lazy, Suspense } from 'react';
-import authService from '../../services/authService';
-import { useEscapeKey } from '../../hooks/useEscapeKey';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { AVAILABLE_THEMES, DEFAULT_THEME_PREFS } from '../../config/themes';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
+import authService from '../../services/authService';
+import { isSoundAlertsEnabled, playTurnAlert, setSoundAlertsEnabled } from '../../utils/soundAlerts';
 import { hasCustomThemeOverrides } from '../../utils/themeUtils';
 import { isTestEnvironment } from '../admin-tests/testEnv';
 
@@ -26,6 +27,7 @@ const UserMenu = ({
   const [open, setOpen] = useState(false);
   const [showThemeModal, setShowThemeModal] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => isSoundAlertsEnabled());
   const menuRef = useRef(null);
   const canOpenTestLab = isAdmin && isTestEnvironment();
 
@@ -41,6 +43,7 @@ const UserMenu = ({
   }, [user]);
 
   useEffect(() => {
+    if (!open) return undefined;
     const handleClickOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) {
         setOpen(false);
@@ -48,7 +51,16 @@ const UserMenu = ({
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [open]);
+
+  const handleToggleSoundAlerts = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    setSoundAlertsEnabled(next);
+    if (next) {
+      playTurnAlert();
+    }
+  };
 
   const handleLogout = async () => {
     setOpen(false);
@@ -98,14 +110,14 @@ const UserMenu = ({
           ) : (
             <span aria-hidden="true">👤</span>
           )}
-          <span className="hidden md:inline max-w-[160px] truncate">{displayName}</span>
+          <span className="hidden md:inline max-w-40 truncate">{displayName}</span>
           <small aria-hidden="true">▾</small>
         </button>
 
         {open && (
           <div
             role="menu"
-            className="kod-card absolute right-0 top-full mt-1.5 min-w-[250px] z-50 p-2 shadow-2xl space-y-1 animate-[fadeIn_0.12s_ease-out]"
+            className="kod-card absolute right-0 top-full mt-1.5 min-w-62.5 z-50 p-2 shadow-2xl space-y-1 animate-[fadeIn_0.12s_ease-out]"
           >
             <div className="px-2.5 py-1.5 mb-1 border-b border-kod-border">
               <small className="block text-[11px] text-kod-muted">
@@ -134,6 +146,23 @@ const UserMenu = ({
               >
                 {activeThemeObj.icon} {activeThemeObj.label.split(' ')[0]}
                 {isCustomized ? ' ✨' : ''}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={soundEnabled}
+              className={`${MENU_ITEM_BASE} text-kod-main hover:bg-kod-card-hover`}
+              onClick={handleToggleSoundAlerts}
+            >
+              <span>{soundEnabled ? '🔔 Alertas de Turno/Combate' : '🔕 Alertas de Turno/Combate'}</span>
+              <span
+                className={`kod-badge text-[10px] ${
+                  soundEnabled ? 'bg-kod-success/25 text-kod-success border border-kod-success/60' : 'bg-kod-sec text-kod-muted'
+                }`}
+              >
+                {soundEnabled ? 'Ligado' : 'Mudo'}
               </span>
             </button>
 
@@ -228,7 +257,20 @@ const UserMenu = ({
       </div>
 
       {showThemeModal && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="kod-card px-5 py-4 flex items-center gap-3">
+                <span className="kod-spinner text-kod-accent" aria-hidden="true" />
+                <span className="text-sm text-kod-main">Carregando Studio de Aparência...</span>
+              </div>
+            </div>
+          }
+        >
           <ThemeStudioModal
             show={showThemeModal}
             onClose={closeThemeModal}

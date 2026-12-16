@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { getCharacterAdditionalCounters } from '../../utils/AdditionalCountersConfig';
 import PlayerStatusBadge from './PlayerStatusBadge';
 
@@ -390,7 +390,7 @@ const PlayerDetailedStatus = ({
                 <div key={key} className="flex items-center justify-between py-1 gap-2" title={title}>
                   <span className="flex items-center gap-2 min-w-0">
                     <span
-                      className="w-1.5 h-1.5 rounded-[2px] shrink-0"
+                      className="w-1.5 h-1.5 rounded-xs shrink-0"
                       style={{ backgroundColor: dotColor }}
                     />
                     <span className="text-kod-muted truncate">{label}</span>
@@ -437,7 +437,7 @@ const PlayerDetailedStatus = ({
                       <span className="flex items-center gap-1.5 min-w-0">
                         {counter.icon && <span className="shrink-0">{counter.icon}</span>}
                         <span
-                          className="w-1.5 h-1.5 rounded-[2px] shrink-0"
+                          className="w-1.5 h-1.5 rounded-xs shrink-0"
                           style={{ backgroundColor: dotColor }}
                         />
                         <span className="text-kod-muted truncate" title={label}>

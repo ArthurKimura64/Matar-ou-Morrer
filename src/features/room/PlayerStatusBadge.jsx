@@ -1,4 +1,3 @@
-import React from 'react';
 
 const PlayerStatusBadge = ({ player, localization = {} }) => {
   const getStatusInfo = () => {

@@ -1,30 +1,48 @@
-import React from 'react';
 
 const sortDiceDesc = (diceArray) =>
   Array.isArray(diceArray) ? [...diceArray].sort((a, b) => Number(b) - Number(a)) : [];
 
-const ResultDiceRow = ({ icon, name, dice, variant = 'attacker' }) => (
-  <div
-    className={`p-2.5 rounded-lg bg-kod-card-inner border-l-[3px] ${
-      variant === 'attacker' ? 'border-l-red-500' : 'border-l-blue-500'
-    }`}
-  >
-    <div className="flex items-center gap-2 text-xs font-bold text-kod-main mb-2">
-      <span>{icon}</span>
-      <span>{name}</span>
+const tagRoundsWithKeys = (rounds, prefix) => {
+  const seen = new Map();
+  return (rounds || []).map((round) => {
+    const base = `${prefix}-r${round?.round ?? 'x'}-${round?.action_type || 'attack'}`;
+    const count = (seen.get(base) || 0) + 1;
+    seen.set(base, count);
+    return { roundKey: `${base}-${count}`, round };
+  });
+};
+
+const ResultDiceRow = ({ icon, name, dice, variant = 'attacker' }) => {
+  const seen = new Map();
+  const taggedDice = (dice || []).map((die) => {
+    const count = (seen.get(die) || 0) + 1;
+    seen.set(die, count);
+    return { key: `${variant}-${die}-${count}`, die };
+  });
+
+  return (
+    <div
+      className={`p-2.5 rounded-lg bg-kod-card-inner border-l-[3px] ${
+        variant === 'attacker' ? 'border-l-red-500' : 'border-l-blue-500'
+      }`}
+    >
+      <div className="flex items-center gap-2 text-xs font-bold text-kod-main mb-2">
+        <span>{icon}</span>
+        <span>{name}</span>
+      </div>
+      <div className="flex flex-wrap justify-center gap-1.5">
+        {taggedDice.map(({ key, die }) => (
+          <span
+            key={key}
+            className="min-w-8.5 min-h-8.5 rounded-md bg-white text-zinc-950 text-base font-extrabold inline-flex items-center justify-center shadow"
+          >
+            {die}
+          </span>
+        ))}
+      </div>
     </div>
-    <div className="flex flex-wrap justify-center gap-1.5">
-      {dice.map((die, i) => (
-        <span
-          key={i}
-          className="min-w-[34px] min-h-[34px] rounded-md bg-white text-zinc-950 text-base font-extrabold inline-flex items-center justify-center shadow"
-        >
-          {die}
-        </span>
-      ))}
-    </div>
-  </div>
-);
+  );
+};
 
 const CombatResultsView = ({
   combat,
@@ -50,7 +68,7 @@ const CombatResultsView = ({
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <section className="shrink-0 px-3 pt-3" aria-label="Cabeçalho dos resultados">
-          <header className="rounded-xl p-3 text-center text-white bg-gradient-to-br from-emerald-600 to-teal-700 shadow">
+          <header className="rounded-xl p-3 text-center text-white bg-linear-to-br from-emerald-600 to-teal-700 shadow">
             <h5 className="text-sm font-bold m-0 mb-2">
               {localization?.['UI.Combat.ResultsMultiTarget'] || '📊 Resultados — Multi-Alvo'}
             </h5>
@@ -89,7 +107,7 @@ const CombatResultsView = ({
           </article>
 
           {followUpCombats.map((gc) =>
-            (gc.round_data || []).slice(1).map((round, idx) => {
+            tagRoundsWithKeys((gc.round_data || []).slice(1), gc.id).map(({ roundKey, round }) => {
               const isCounterAttack = round.action_type === 'counter';
               const isOpportunityRound = round.action_type === 'opportunity';
 
@@ -117,7 +135,7 @@ const CombatResultsView = ({
                 : `${localization?.['UI.Combat.Round'] || 'Rodada'} ${round.round} - Ataque (vs ${gc.defender_name})`;
 
               return (
-                <article key={`${gc.id}-${idx}`} className="kod-card overflow-hidden">
+                <article key={roundKey} className="kod-card overflow-hidden">
                   <header className="kod-card-header px-3 py-2 text-xs font-bold text-kod-warning">
                     {roundLabel}
                   </header>
@@ -154,7 +172,7 @@ const CombatResultsView = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <section className="shrink-0 px-3 pt-3" aria-label="Cabeçalho dos resultados">
-        <header className="rounded-xl p-3 text-center text-white bg-gradient-to-br from-emerald-600 to-teal-700 shadow">
+        <header className="rounded-xl p-3 text-center text-white bg-linear-to-br from-emerald-600 to-teal-700 shadow">
           <h5 className="text-sm font-bold m-0 mb-2">
             {localization?.['UI.Combat.ResultsTitle'] || '📊 Resultado do Combate'}
           </h5>
@@ -171,7 +189,7 @@ const CombatResultsView = ({
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-3 space-y-3"
         aria-label="Resultados por rodada"
       >
-        {roundData.map((round, idx) => {
+        {tagRoundsWithKeys(roundData, combat.id || 'combat').map(({ roundKey, round }) => {
           const isCounterAttack = round.action_type === 'counter';
           const isOpportunityRound = round.action_type === 'opportunity';
 
@@ -203,7 +221,7 @@ const CombatResultsView = ({
           }
 
           return (
-            <article key={idx} className="kod-card overflow-hidden">
+            <article key={roundKey} className="kod-card overflow-hidden">
               <header className="kod-card-header px-3 py-2 text-xs font-bold text-kod-warning">
                 {roundLabel}
               </header>

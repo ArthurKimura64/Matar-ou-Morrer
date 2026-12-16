@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { adminService, formatAdminDate } from '../../services/adminService';
 
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -116,7 +116,7 @@ const AdminDashboardTab = ({ showToast }) => {
               <ul className="list-none p-0 m-0 divide-y divide-kod-border">
                 {data.top_players.slice(0, 5).map((p, idx) => (
                   <li
-                    key={`${p.display_name}-${idx}`}
+                    key={p.id || p.user_id || `${p.display_name || 'player'}-${p.composite_score || 0}`}
                     className="flex items-center justify-between gap-2 px-2.5 py-2 text-sm"
                   >
                     <span className="text-kod-main truncate">

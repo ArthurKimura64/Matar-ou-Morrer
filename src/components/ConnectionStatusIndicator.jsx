@@ -1,4 +1,3 @@
-import React from 'react';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
 
 const ConnectionStatusIndicator = ({ showDetails = false, localization = {} }) => {
@@ -33,7 +32,9 @@ const ConnectionStatusIndicator = ({ showDetails = false, localization = {} }) =
 
   const handleClick = () => {
     if (!connectionStatus.isChecking) {
-      forceCheck();
+      forceCheck().catch(() => {
+        // Estado de erro já é atualizado internamente pelo hook useConnectionStatus
+      });
     }
   };
 
@@ -57,7 +58,7 @@ const ConnectionStatusIndicator = ({ showDetails = false, localization = {} }) =
     >
       <span
         aria-hidden="true"
-        className={connectionStatus.isChecking ? 'inline-block animate-[spin_1s_linear_infinite]' : undefined}
+        className={connectionStatus.isChecking ? 'inline-block animate-spin' : undefined}
       >
         {getStatusIcon()}
       </span>

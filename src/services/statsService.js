@@ -81,6 +81,41 @@ export const statsService = {
     }
   },
 
+  async getPlayersBriefStats(userIds = [], forceRefresh = false) {
+    const cleanIds = [...new Set((userIds || []).filter(Boolean))].sort();
+    if (cleanIds.length === 0) {
+      return { success: true, map: {} };
+    }
+
+    const cacheKey = `brief_stats_${cleanIds.join(',')}`;
+    if (!forceRefresh) {
+      const cached = getCached(cacheKey);
+      if (cached) return { success: true, map: cached };
+    }
+
+    try {
+      const { data, error } = await supabase.rpc('get_players_brief_stats', {
+        p_user_ids: cleanIds
+      });
+      if (error) throw error;
+
+      const map = {};
+      if (Array.isArray(data)) {
+        data.forEach((item) => {
+          if (item?.user_id) {
+            map[item.user_id] = item;
+          }
+        });
+      }
+
+      setCached(cacheKey, map);
+      return { success: true, map };
+    } catch (error) {
+      console.warn('Erro ao buscar resumo dos jogadores:', error);
+      return { success: false, map: {}, error: error.message };
+    }
+  },
+
   clearCache() {
     cache.clear();
   }

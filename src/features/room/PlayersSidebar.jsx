@@ -1,7 +1,7 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import ConnectionStatusIndicator from '../../components/ConnectionStatusIndicator';
-import { supabase } from '../../config/supabaseClient';
-import { useRoomContext } from '../../context/RoomContext';
+import { useRoomLive, useRoomStatic } from '../../context/RoomContext';
+import { statsService } from '../../services/statsService';
 import PlayerDetailedStatus from './PlayerDetailedStatus';
 import SidebarDrawerShell from './SidebarDrawerShell';
 
@@ -21,13 +21,14 @@ const PlayersSidebar = ({
   drawerCounts = {},
   matchStatus: matchStatusProp
 }) => {
-  const ctx = useRoomContext();
-  const players = playersProp ?? ctx?.players ?? [];
-  const currentPlayer = currentPlayerProp ?? ctx?.currentPlayerData;
-  const localization = localizationProp ?? ctx?.localization ?? {};
-  const gameData = gameDataProp ?? ctx?.gameData;
-  const room = roomProp ?? ctx?.roomData ?? null;
-  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (ctx?.matchStatus ?? null);
+  const staticCtx = useRoomStatic();
+  const liveCtx = useRoomLive();
+  const players = playersProp ?? liveCtx?.players ?? [];
+  const currentPlayer = currentPlayerProp ?? liveCtx?.currentPlayerData;
+  const localization = localizationProp ?? staticCtx?.localization ?? {};
+  const gameData = gameDataProp ?? staticCtx?.gameData;
+  const room = roomProp ?? liveCtx?.roomData ?? null;
+  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (liveCtx?.matchStatus ?? null);
 
   const [isOpenLocal, setIsOpenLocal] = useState(false);
   const [playersStatsMap, setPlayersStatsMap] = useState({});
@@ -58,20 +59,10 @@ const PlayersSidebar = ({
 
     let isMounted = true;
     const fetchBriefStats = async () => {
-      try {
-        const { data, error } = await supabase.rpc('get_players_brief_stats', {
-          p_user_ids: userIds
-        });
-        if (!error && Array.isArray(data) && isMounted) {
-          const map = {};
-          data.forEach((item) => {
-            map[item.user_id] = item;
-          });
-          setPlayersStatsMap(map);
-          lastFetchedRef.current = { key: userIdsKey, ts: Date.now() };
-        }
-      } catch (err) {
-        console.warn('Erro ao buscar resumo dos jogadores:', err);
+      const res = await statsService.getPlayersBriefStats(userIds);
+      if (res.success && isMounted) {
+        setPlayersStatsMap(res.map);
+        lastFetchedRef.current = { key: userIdsKey, ts: Date.now() };
       }
     };
 
@@ -129,7 +120,7 @@ const PlayersSidebar = ({
       }
       badgeContent={connectedPlayers.length > 0 ? connectedPlayers.length : null}
       badgeClass="bg-kod-info text-zinc-950"
-      headerExtra={<ConnectionStatusIndicator localization={localization} />}
+      headerExtra={isOpen ? <ConnectionStatusIndicator showDetails={true} localization={localization} /> : null}
     >
       <div className="space-y-3">
         {visiblePlayers.length === 0 ? (

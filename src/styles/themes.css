@@ -331,6 +331,7 @@
 [data-kod-surface="glass"] .kod-card,
 [data-kod-surface="glass"] .kod-modal-panel,
 [data-kod-surface="glass"] .kod-drawer {
+  background-image: none;
   background-color: color-mix(in srgb, var(--kod-bg-card) 74%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
@@ -415,7 +416,7 @@
   --kod-purple-rgb: 204, 121, 167;
 }
 
-/* ===== 8. Redução de Animações ===== */
+/* ===== 8. Redução de Animações (preferência manual e do sistema operacional) ===== */
 [data-kod-motion="reduced"] *,
 [data-kod-motion="reduced"] *::before,
 [data-kod-motion="reduced"] *::after {
@@ -423,4 +424,15 @@
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

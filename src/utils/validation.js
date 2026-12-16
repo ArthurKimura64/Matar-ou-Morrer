@@ -4,11 +4,11 @@
  * serem enviadas ao banco de dados.
  */
 
-// Regex: letras (incluindo acentuadas), números, espaços, hífens, underscores
-const SAFE_NAME_REGEX = /^[a-zA-Z0-9\u00C0-\u017F\s\-_]+$/;
+// Regex: letras (incluindo acentuadas), números, espaços simples, hífens, underscores
+const SAFE_NAME_REGEX = /^[a-zA-Z0-9\u00C0-\u017F \-_]+$/;
 
-// Caracteres perigosos para injeção
-const DANGEROUS_CHARS_REGEX = /[<>'"`;\\]/;
+// Caracteres perigosos para injeção ou quebras de linha/tabs indevidas
+const DANGEROUS_CHARS_REGEX = /[<>'"`;\\\r\n\t]/;
 
 /**
  * Valida e sanitiza um nome de jogador.
@@ -108,7 +108,7 @@ export function validateRoomId(roomId) {
 export function validateCounterValue(value, min = 0, max = 999) {
   const num = Number(value);
 
-  if (isNaN(num) || !isFinite(num)) {
+  if (Number.isNaN(num) || !Number.isFinite(num)) {
     return { valid: false, value: 0, error: 'Valor deve ser numérico' };
   }
 
@@ -130,14 +130,29 @@ export function validateCounterValue(value, min = 0, max = 999) {
  * @param {number} maxSize - Tamanho máximo em bytes (padrão 50KB)
  * @returns {{ valid: boolean, error: string|null }}
  */
+function exceedsMaxDepth(value, maxDepth = 15, depth = 0) {
+  if (depth > maxDepth) return true;
+  if (!value || typeof value !== 'object') return false;
+  const children = Array.isArray(value) ? value : Object.values(value);
+  for (const child of children) {
+    if (exceedsMaxDepth(child, maxDepth, depth + 1)) return true;
+  }
+  return false;
+}
+
 export function validateJsonData(data, maxSize = 50000) {
   if (data === null || data === undefined) {
     return { valid: true, error: null };
   }
 
   try {
+    if (exceedsMaxDepth(data, 15)) {
+      return { valid: false, error: 'Dados JSON excedem a profundidade máxima permitida' };
+    }
     const serialized = JSON.stringify(data);
-    if (serialized.length > maxSize) {
+    const byteLength =
+      typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(serialized).length : serialized.length;
+    if (byteLength > maxSize) {
       return { valid: false, error: `Dados JSON excedem o tamanho máximo de ${Math.round(maxSize / 1024)}KB` };
     }
   } catch {

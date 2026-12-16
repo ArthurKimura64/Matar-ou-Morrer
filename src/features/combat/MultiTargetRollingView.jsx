@@ -1,6 +1,7 @@
-import React from 'react';
 import { parseAttackDices, parseDefenseDices } from '../../utils/combatHelpers';
 import CombatantCard, { TurnStatusBanner } from './CombatantCard';
+import CombatEquipmentControls from './CombatEquipmentControls';
+import CombatSpectatorBanner from './CombatSpectatorBanner';
 
 const isCombatFullyDone = (gc) => {
   if (!gc) return true;
@@ -79,167 +80,34 @@ const MultiTargetRollingView = ({
     );
   };
 
-  const renderSpectatorOpportunityBanner = () => {
-    if (isParticipant) return null;
-    return (
-      <section className="space-y-2" aria-label="Opções de espectador">
-        <div className="rounded-kod-btn border border-kod-warning/60 bg-kod-warning/15 px-3 py-2 text-xs text-kod-main">
-          <strong>{localization?.['UI.Combat.SpectatorMode'] || '👁️ Modo Espectador'}</strong>
-          <span className="block opacity-90">
-            {localization?.['UI.Combat.SpectatorWatching'] || 'Você está assistindo este combate.'}
-          </span>
-        </div>
-
-        {canDoOpportunity &&
-          primaryCombat.allow_opportunity_attacks &&
-          !alreadyUsedOpportunity &&
-          availableAttacks.length > 0 &&
-          typeof onOpenOpportunityModal === 'function' && (
-            <button type="button" className="kod-btn kod-btn-warning w-full" onClick={onOpenOpportunityModal}>
-              {localization?.['UI.Combat.OpportunityAttack'] || '⚡ Dar Ataque de Oportunidade'}
-            </button>
-          )}
-
-        {alreadyUsedOpportunity && (
-          <div className="rounded-kod-btn border border-kod-border bg-kod-card-inner px-2.5 py-1.5 text-[11px] text-kod-muted">
-            {localization?.['UI.Combat.OpportunityUsed'] || '✅ Você já usou seu ataque de oportunidade'}
-          </div>
-        )}
-      </section>
-    );
-  };
-
-  const renderEquipmentPanel = () => {
-    if (!isParticipant) return null;
-    return (
-      <section className="space-y-2" aria-label="Alterar equipamento">
-        <div className="kod-card p-2 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            className="kod-btn kod-btn-sm kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/15 flex-1"
-            onClick={onOpenWeaponChange}
-          >
-            {localization?.['UI.Combat.ChangeWeapon'] || '⚔️ Trocar Arma'}{' '}
-            {tempWeapon && (localization?.['UI.Combat.Changed'] || '(Alterada)')}
-          </button>
-
-          <div className="flex items-center gap-1">
-            <small className="text-kod-muted" aria-hidden="true">
-              🛡️
-            </small>
-            <button
-              type="button"
-              className="kod-btn kod-btn-secondary w-7 h-7 p-0 text-sm"
-              onClick={() => onAdjustDefenseDices(-1)}
-              disabled={currentDefenseDices <= 0}
-              title="Diminuir 1 dado de defesa"
-              aria-label="Diminuir 1 dado de defesa"
-            >
-              −
-            </button>
-            <span className="kod-badge bg-kod-primary text-white min-w-[26px]">{currentDefenseDices}</span>
-            <button
-              type="button"
-              className="kod-btn kod-btn-secondary w-7 h-7 p-0 text-sm"
-              onClick={() => onAdjustDefenseDices(1)}
-              disabled={currentDefenseDices >= 8}
-              title="Aumentar 1 dado de defesa"
-              aria-label="Aumentar 1 dado de defesa"
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        <details className="kod-card overflow-hidden group">
-          <summary className="list-none cursor-pointer select-none px-3 py-2.5 bg-kod-card-inner hover:bg-kod-card-hover flex items-center justify-between gap-2 text-xs font-bold text-kod-warning">
-            <span className="flex items-center gap-1.5 min-w-0">
-              <span>⚙️</span>
-              <span className="truncate">
-                {localization?.['UI.Combat.ChangeEquipment'] || 'Opções avançadas de equipamento'}
-              </span>
-              {actor?.mode1 && actor?.mode2 && (
-                <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px]">
-                  {localization?.[actor[combatMode]] || actor[combatMode] || combatMode}
-                </span>
-              )}
-            </span>
-            <span className="text-kod-muted transition-transform group-open:rotate-180">▼</span>
-          </summary>
-
-          <div className="p-3 bg-kod-surface border-t border-kod-border space-y-3">
-            {actor?.mode1 && actor?.mode2 && (
-              <div>
-                <div className="text-xs font-bold text-kod-accent mb-1.5">
-                  {localization?.['UI.Combat.CombatMode'] || '🔀 Modo de Combate'}
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    className={`kod-btn kod-btn-sm ${
-                      combatMode === 'mode1' ? 'kod-btn-primary' : 'kod-btn-secondary'
-                    }`}
-                    onClick={() => onChangeCombatMode('mode1')}
-                  >
-                    {localization?.[actor.mode1] || actor.mode1 || 'Modo 1'}
-                  </button>
-                  <button
-                    type="button"
-                    className={`kod-btn kod-btn-sm ${
-                      combatMode === 'mode2' ? 'kod-btn-primary' : 'kod-btn-secondary'
-                    }`}
-                    onClick={() => onChangeCombatMode('mode2')}
-                  >
-                    {localization?.[actor.mode2] || actor.mode2 || 'Modo 2'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-semibold text-white">
-                  {localization?.['UI.Combat.DefenseDice'] || '🛡️ Dados de Defesa'}
-                </label>
-                <span className="kod-badge bg-kod-primary text-white text-sm px-2.5">{currentDefenseDices}</span>
-              </div>
-              <input
-                type="range"
-                className="w-full accent-kod-primary cursor-pointer"
-                min="0"
-                max="8"
-                value={currentDefenseDices}
-                onChange={(e) => onDefenseDicesChange(parseInt(e.target.value, 10))}
-              />
-              <div className="grid grid-cols-3 gap-1.5 mt-2">
-                <button
-                  type="button"
-                  className="kod-btn kod-btn-sm kod-btn-secondary"
-                  onClick={() => onDefenseDicesChange(defaultActorDefense)}
-                >
-                  {localization?.['UI.Combat.ResetDefense'] || '↺ Resetar'}
-                </button>
-                <button
-                  type="button"
-                  className="kod-btn kod-btn-sm kod-btn-outline border-kod-primary text-kod-primary"
-                  onClick={() => onAdjustDefenseDices(-2)}
-                >
-                  −2
-                </button>
-                <button
-                  type="button"
-                  className="kod-btn kod-btn-sm kod-btn-outline border-kod-primary text-kod-primary"
-                  onClick={() => onAdjustDefenseDices(2)}
-                >
-                  +2
-                </button>
-              </div>
-            </div>
-          </div>
-        </details>
-      </section>
-    );
-  };
+  const renderSharedControls = (allowEquipmentOverride = false, rangeId = 'multi-combat-defense-dice-range') => (
+    <>
+      <CombatSpectatorBanner
+        show={!isParticipant}
+        canDoOpportunity={canDoOpportunity}
+        allowOpportunityAttacks={Boolean(primaryCombat.allow_opportunity_attacks)}
+        alreadyUsedOpportunity={alreadyUsedOpportunity}
+        hasAvailableAttacks={availableAttacks.length > 0}
+        onOpenOpportunityModal={onOpenOpportunityModal}
+        localization={localization}
+      />
+      <CombatEquipmentControls
+        canChangeEquipment={isParticipant || allowEquipmentOverride}
+        isSpectator={!isParticipant}
+        actor={actor}
+        combatMode={combatMode}
+        onChangeCombatMode={onChangeCombatMode}
+        tempWeapon={tempWeapon}
+        onOpenWeaponChange={onOpenWeaponChange}
+        currentDefenseDices={currentDefenseDices}
+        defaultActorDefense={defaultActorDefense}
+        onDefenseDicesChange={onDefenseDicesChange}
+        onAdjustDefenseDices={onAdjustDefenseDices}
+        rangeId={rangeId}
+        localization={localization}
+      />
+    </>
+  );
 
   // 1. RODADA 1 UNIFICADA
   const isInUnifiedRound1 = activeGroup.every((gc) => gc.current_round === 1);
@@ -312,12 +180,11 @@ const MultiTargetRollingView = ({
         </section>
 
         <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-3 space-y-2.5">
-          {renderSpectatorOpportunityBanner()}
-          {renderEquipmentPanel()}
+          {renderSharedControls(false, 'multi-r1-defense-dice-range')}
 
           <section className="space-y-2" aria-label="Combatentes da rodada 1">
             <CombatantCard
-              role="attacker"
+              side="attacker"
               icon="⚔️"
               name={primaryCombat.attacker_name}
               weaponName={primaryCombat.attack_data?.Name}
@@ -358,7 +225,7 @@ const MultiTargetRollingView = ({
               return (
                 <CombatantCard
                   key={gc.id}
-                  role="defender"
+                  side="defender"
                   icon="🛡️"
                   name={`${gc.defender_name}${isThisMe ? ' (Você)' : ''}`}
                   weaponName={
@@ -506,6 +373,7 @@ const MultiTargetRollingView = ({
   const isMyDefense = Boolean(currentPlayer?.id && currentPlayer.id === rightSide.playerId);
   const duelBothRolled = leftSide.rolled && rightSide.rolled;
   const duelHasMoreRounds = selectedDuel.current_round < selectedDuel.total_rounds;
+  const canAdvanceSelectedDuel = isAttacker || selectedDuel.defender_id === currentPlayer?.id;
   const nextPendingDuel = duelCombats.find((gc) => gc.id !== selectedDuel.id && !isCombatFullyDone(gc));
 
   let duelBanner;
@@ -518,9 +386,11 @@ const MultiTargetRollingView = ({
       variant: 'success',
       icon: '✅',
       title: duelHasMoreRounds
-        ? 'Rodada concluída! Clique em "Avançar Rodada".'
+        ? canAdvanceSelectedDuel
+          ? 'Rodada concluída! Clique em "Avançar Rodada".'
+          : 'Rodada concluída — aguardando avançar.'
         : `Contra-ataque com ${selectedDuel.defender_name} concluído!`,
-      highlight: isParticipant
+      highlight: duelHasMoreRounds ? canAdvanceSelectedDuel : isParticipant
     };
   } else if (isMyOffense && !leftSide.rolled) {
     duelBanner = isOpportunity
@@ -579,12 +449,11 @@ const MultiTargetRollingView = ({
       </section>
 
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-3 space-y-2.5">
-        {renderSpectatorOpportunityBanner()}
-        {renderEquipmentPanel()}
+        {renderSharedControls(isOpportunity && isMyOffense, 'multi-duel-defense-dice-range')}
 
         <section className="space-y-2" aria-label="Duelo atual">
           <CombatantCard
-            role="attacker"
+            side="attacker"
             icon={leftSide.icon}
             name={leftSide.name}
             weaponName={leftSide.weapon}
@@ -616,7 +485,7 @@ const MultiTargetRollingView = ({
           </div>
 
           <CombatantCard
-            role="defender"
+            side="defender"
             icon="🛡️"
             name={rightSide.name}
             weaponName={localization?.['UI.Combat.Defense'] || 'Defesa'}
@@ -653,7 +522,7 @@ const MultiTargetRollingView = ({
                 <span>✅</span>
                 <span>{localization?.['UI.Combat.ViewResults'] || 'Ver Resultados'}</span>
               </button>
-            ) : duelBothRolled && duelHasMoreRounds ? (
+            ) : duelBothRolled && duelHasMoreRounds && canAdvanceSelectedDuel ? (
               <button
                 type="button"
                 className="kod-btn kod-btn-warning w-full py-2.5 font-bold"
@@ -662,11 +531,11 @@ const MultiTargetRollingView = ({
                 <span>➡️</span>
                 <span>{localization?.['UI.Combat.AdvanceRound'] || 'Avançar Rodada'}</span>
               </button>
-            ) : duelBothRolled && nextPendingDuel ? (
+            ) : duelBothRolled && !duelHasMoreRounds && nextPendingDuel ? (
               <button
                 type="button"
                 className="kod-btn kod-btn-warning w-full py-2.5 font-bold"
-                onClick={() => onSelectGroupCombat(nextPendingDuel, true)}
+                onClick={() => onSelectGroupCombat(nextPendingDuel, isAttacker)}
               >
                 <span>➡️</span>
                 <span>Próximo: {nextPendingDuel.defender_name}</span>

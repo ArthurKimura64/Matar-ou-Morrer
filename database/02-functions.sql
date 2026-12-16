@@ -254,9 +254,41 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
 
+CREATE OR REPLACE FUNCTION public.is_user_banned(p_user_id UUID DEFAULT NULL)
+RETURNS BOOLEAN AS $$
+DECLARE
+    v_caller_id UUID := auth.uid();
+    v_target_id UUID := COALESCE(p_user_id, v_caller_id);
+BEGIN
+    IF v_target_id IS NULL THEN
+        RETURN false;
+    END IF;
+
+    IF v_caller_id IS NOT NULL AND v_target_id <> v_caller_id THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.admin_users
+            WHERE user_id = v_caller_id AND is_active = true
+        ) THEN
+            RETURN false;
+        END IF;
+    END IF;
+
+    RETURN EXISTS (
+        SELECT 1
+        FROM public.user_profiles
+        WHERE id = v_target_id
+          AND banned_at IS NOT NULL
+    );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
+
 CREATE OR REPLACE FUNCTION public.is_user_in_room(p_room_id VARCHAR(6))
 RETURNS BOOLEAN AS $$
 BEGIN
+    IF public.is_user_banned() THEN
+        RETURN false;
+    END IF;
+
     RETURN EXISTS (
         SELECT 1
         FROM public.players
@@ -264,13 +296,17 @@ BEGIN
           AND user_id = auth.uid()
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.update_user_theme(p_theme VARCHAR(30))
 RETURNS JSON AS $$
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
     END IF;
 
     UPDATE public.user_profiles
@@ -280,14 +316,22 @@ BEGIN
 
     RETURN json_build_object('success', true, 'theme', p_theme);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.get_players_brief_stats(p_user_ids UUID[])
 RETURNS JSON AS $$
+DECLARE
+    v_limited_ids UUID[];
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
     END IF;
+
+    IF p_user_ids IS NULL OR array_length(p_user_ids, 1) IS NULL THEN
+        RETURN '[]'::json;
+    END IF;
+
+    v_limited_ids := p_user_ids[1:LEAST(array_length(p_user_ids, 1), 50)];
 
     RETURN COALESCE((
         SELECT json_agg(json_build_object(
@@ -305,10 +349,11 @@ BEGIN
         ))
         FROM public.user_profiles up
         LEFT JOIN public.user_stats us ON us.user_id = up.id
-        WHERE up.id = ANY(p_user_ids)
+        WHERE up.id = ANY(v_limited_ids)
+          AND up.banned_at IS NULL
     ), '[]'::json);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER STABLE;
+$$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.update_user_theme_preferences(
     p_theme VARCHAR(30),
@@ -320,6 +365,10 @@ DECLARE
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
     END IF;
 
     v_clean_theme := LEFT(TRIM(COALESCE(p_theme, 'classic')), 30);
@@ -901,8 +950,21 @@ BEGIN
             RETURN json_build_object('success', false, 'error', 'playerId obrigatório');
         END IF;
 
-        v_x := LEAST(GREATEST(COALESCE((p_payload->>'x')::NUMERIC, 50), 1), 99);
-        v_y := LEAST(GREATEST(COALESCE((p_payload->>'y')::NUMERIC, 50), 1), 99);
+        IF v_player_id !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+           OR NOT EXISTS (
+               SELECT 1 FROM public.players
+               WHERE id = v_player_id::UUID
+                 AND room_id = p_room_id
+           ) THEN
+            RETURN json_build_object('success', false, 'error', 'Jogador inválido para esta sala');
+        END IF;
+
+        v_x := LEAST(GREATEST(
+            CASE WHEN (p_payload->>'x') ~ '^-?\d{1,6}(\.\d{1,6})?$' THEN (p_payload->>'x')::NUMERIC ELSE 50 END,
+            1), 99);
+        v_y := LEAST(GREATEST(
+            CASE WHEN (p_payload->>'y') ~ '^-?\d{1,6}(\.\d{1,6})?$' THEN (p_payload->>'y')::NUMERIC ELSE 50 END,
+            1), 99);
 
         v_players := jsonb_set(
             v_players,
@@ -916,9 +978,13 @@ BEGIN
             RETURN json_build_object('success', false, 'error', 'Limite de 40 marcadores no mapa atingido');
         END IF;
 
-        v_marker_id := COALESCE(NULLIF(TRIM(p_payload->>'id'), ''), gen_random_uuid()::TEXT);
-        v_x := LEAST(GREATEST(COALESCE((p_payload->>'x')::NUMERIC, 50), 1), 99);
-        v_y := LEAST(GREATEST(COALESCE((p_payload->>'y')::NUMERIC, 50), 1), 99);
+        v_marker_id := LEFT(COALESCE(NULLIF(TRIM(p_payload->>'id'), ''), gen_random_uuid()::TEXT), 64);
+        v_x := LEAST(GREATEST(
+            CASE WHEN (p_payload->>'x') ~ '^-?\d{1,6}(\.\d{1,6})?$' THEN (p_payload->>'x')::NUMERIC ELSE 50 END,
+            1), 99);
+        v_y := LEAST(GREATEST(
+            CASE WHEN (p_payload->>'y') ~ '^-?\d{1,6}(\.\d{1,6})?$' THEN (p_payload->>'y')::NUMERIC ELSE 50 END,
+            1), 99);
 
         v_new_marker := jsonb_build_object(
             'id', v_marker_id,
@@ -927,19 +993,23 @@ BEGIN
             'color', LEFT(COALESCE(NULLIF(TRIM(p_payload->>'color'), ''), '#f59e0b'), 20),
             'x', ROUND(v_x, 2),
             'y', ROUND(v_y, 2),
-            'ownerId', NULLIF(TRIM(COALESCE(p_payload->>'ownerId', '')), '')
+            'ownerId', LEFT(NULLIF(TRIM(COALESCE(p_payload->>'ownerId', '')), ''), 64)
         );
 
         v_markers := v_markers || jsonb_build_array(v_new_marker);
 
     ELSIF p_action = 'move_marker' THEN
-        v_marker_id := NULLIF(TRIM(COALESCE(p_payload->>'id', '')), '');
+        v_marker_id := LEFT(NULLIF(TRIM(COALESCE(p_payload->>'id', '')), ''), 64);
         IF v_marker_id IS NULL THEN
             RETURN json_build_object('success', false, 'error', 'ID do marcador obrigatório');
         END IF;
 
-        v_x := LEAST(GREATEST(COALESCE((p_payload->>'x')::NUMERIC, 50), 1), 99);
-        v_y := LEAST(GREATEST(COALESCE((p_payload->>'y')::NUMERIC, 50), 1), 99);
+        v_x := LEAST(GREATEST(
+            CASE WHEN (p_payload->>'x') ~ '^-?\d{1,6}(\.\d{1,6})?$' THEN (p_payload->>'x')::NUMERIC ELSE 50 END,
+            1), 99);
+        v_y := LEAST(GREATEST(
+            CASE WHEN (p_payload->>'y') ~ '^-?\d{1,6}(\.\d{1,6})?$' THEN (p_payload->>'y')::NUMERIC ELSE 50 END,
+            1), 99);
 
         SELECT COALESCE(jsonb_agg(
             CASE
@@ -1091,6 +1161,7 @@ CREATE OR REPLACE FUNCTION public.handle_player_delete_turn_advance()
 RETURNS TRIGGER AS $$
 BEGIN
     IF OLD.room_id IS NOT NULL THEN
+        PERFORM public._cleanup_opportunity_rounds_for_player(OLD.room_id, OLD.id);
         PERFORM public._advance_turn_internal(OLD.room_id, OLD.id);
     END IF;
     RETURN OLD;
@@ -1118,6 +1189,10 @@ DECLARE
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
     END IF;
 
     SELECT * INTO v_room
@@ -1230,6 +1305,10 @@ BEGIN
         RAISE EXCEPTION 'Usuário não autenticado';
     END IF;
 
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
+    END IF;
+
     IF NOT EXISTS (
         SELECT 1 FROM public.players
         WHERE room_id = p_room_id
@@ -1288,33 +1367,42 @@ BEGIN
         counters = CASE
             WHEN p.counters IS NOT NULL AND p.counters <> '{}'::jsonb THEN
                 jsonb_build_object(
-                    'vida', COALESCE((p.counters->>'vida_max')::INTEGER, 20),
-                    'vida_max', COALESCE((p.counters->>'vida_max')::INTEGER, 20),
+                    'vida', CASE WHEN (p.counters->>'vida_max') ~ '^-?\d{1,6}$' THEN LEAST(GREATEST((p.counters->>'vida_max')::INTEGER, 1), 9999) ELSE 20 END,
+                    'vida_max', CASE WHEN (p.counters->>'vida_max') ~ '^-?\d{1,6}$' THEN LEAST(GREATEST((p.counters->>'vida_max')::INTEGER, 1), 9999) ELSE 20 END,
                     'esquiva', 0,
-                    'esquiva_max', COALESCE((p.counters->>'esquiva_max')::INTEGER, 0),
+                    'esquiva_max', CASE WHEN (p.counters->>'esquiva_max') ~ '^-?\d{1,6}$' THEN LEAST(GREATEST((p.counters->>'esquiva_max')::INTEGER, 0), 9999) ELSE 0 END,
                     'oport', 0,
-                    'oport_max', COALESCE((p.counters->>'oport_max')::INTEGER, 0),
+                    'oport_max', CASE WHEN (p.counters->>'oport_max') ~ '^-?\d{1,6}$' THEN LEAST(GREATEST((p.counters->>'oport_max')::INTEGER, 0), 9999) ELSE 0 END,
                     'item', 0,
-                    'item_max', COALESCE((p.counters->>'item_max')::INTEGER, 0)
+                    'item_max', CASE WHEN (p.counters->>'item_max') ~ '^-?\d{1,6}$' THEN LEAST(GREATEST((p.counters->>'item_max')::INTEGER, 0), 9999) ELSE 0 END
                 )
             ELSE '{}'::jsonb
         END,
-        additional_counters = COALESCE((
-            SELECT jsonb_object_agg(
-                kv.key,
-                CASE
-                    WHEN jsonb_typeof(kv.value) = 'object' AND kv.value ? 'current' THEN
-                        jsonb_set(
-                            kv.value,
-                            '{current}',
-                            to_jsonb(COALESCE((kv.value->>'initialValue')::INTEGER, 0))
-                        )
-                    ELSE kv.value
-                END
-            )
-            FROM jsonb_each(COALESCE(p.additional_counters, '{}'::jsonb)) AS kv
-            WHERE kv.key <> '_notes'
-        ), '{}'::jsonb),
+        additional_counters = CASE
+            WHEN p.additional_counters IS NOT NULL AND jsonb_typeof(p.additional_counters) = 'object' THEN
+                COALESCE((
+                    SELECT jsonb_object_agg(
+                        kv.key,
+                        CASE
+                            WHEN jsonb_typeof(kv.value) = 'object' AND kv.value ? 'current' THEN
+                                jsonb_set(
+                                    kv.value,
+                                    '{current}',
+                                    to_jsonb(
+                                        CASE
+                                            WHEN (kv.value->>'initialValue') ~ '^-?\d{1,6}$' THEN LEAST(GREATEST((kv.value->>'initialValue')::INTEGER, -9999), 9999)
+                                            ELSE 0
+                                        END
+                                    )
+                                )
+                            ELSE kv.value
+                        END
+                    )
+                    FROM jsonb_each(p.additional_counters) AS kv
+                    WHERE kv.key <> '_notes'
+                ), '{}'::jsonb)
+            ELSE '{}'::jsonb
+        END,
         last_activity = NOW()
     WHERE p.room_id = p_room_id;
 
@@ -1337,7 +1425,11 @@ BEGIN
     SET used_items = '[]'::jsonb,
         unlocked_items = '[]'::jsonb,
         notes = '{}'::jsonb,
-        selections = COALESCE(pps.selections, '{}'::jsonb) - 'copycatAssignments' - 'convertedPowers',
+        selections = CASE
+            WHEN pps.selections IS NOT NULL AND jsonb_typeof(pps.selections) = 'object' THEN
+                pps.selections - 'copycatAssignments' - 'convertedPowers'
+            ELSE '{}'::jsonb
+        END,
         updated_at = NOW()
     WHERE pps.player_id IN (
         SELECT id FROM public.players WHERE room_id = p_room_id AND in_match = true
@@ -1380,6 +1472,10 @@ BEGIN
         RAISE EXCEPTION 'Usuário não autenticado';
     END IF;
 
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
+    END IF;
+
     IF NOT EXISTS (
         SELECT 1 FROM public.players
         WHERE room_id = p_room_id
@@ -1397,6 +1493,14 @@ BEGIN
     IF v_room.match_status != 'in_progress' THEN
         RAISE EXCEPTION 'Não há partida ativa nesta sala';
     END IF;
+
+    -- Serializa jogadores da partida em ordem determinística (evita corrida com declare_elimination)
+    PERFORM id
+    FROM public.players
+    WHERE room_id = p_room_id
+      AND in_match = true
+    ORDER BY id ASC
+    FOR UPDATE;
 
     SELECT COUNT(*) INTO v_alive_count
     FROM public.players
@@ -1416,6 +1520,10 @@ BEGIN
     FROM public.players
     WHERE room_id = p_room_id
       AND in_match = true;
+
+    IF v_total < 2 THEN
+        RAISE EXCEPTION 'A partida precisa de pelo menos 2 participantes para registrar vitória. Use cancelar partida.';
+    END IF;
 
     SELECT p.id, p.name, p.user_id, COALESCE(p.match_character_name, p.character_name) AS character_name
     INTO v_winner
@@ -1619,24 +1727,49 @@ CREATE OR REPLACE FUNCTION public.declare_elimination(
     p_killer_player_id UUID DEFAULT NULL
 ) RETURNS JSON AS $$
 DECLARE
+    v_room_id VARCHAR(6);
+    v_room RECORD;
     v_player RECORD;
     v_elimination_order INTEGER;
-    v_room_lock BIGINT;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
     END IF;
 
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
+    END IF;
+
+    SELECT room_id INTO v_room_id
+    FROM public.players
+    WHERE id = p_player_id;
+
+    IF v_room_id IS NULL THEN
+        RAISE EXCEPTION 'Jogador não encontrado ou desconectado';
+    END IF;
+
+    -- Ordem única de lock (rooms -> players) elimina deadlocks AB-BA e dupla eliminação
+    SELECT * INTO v_room
+    FROM public.rooms
+    WHERE id = v_room_id
+    FOR UPDATE;
+
+    IF v_room IS NULL OR v_room.match_status IS DISTINCT FROM 'in_progress' THEN
+        RAISE EXCEPTION 'Não há partida ativa nesta sala';
+    END IF;
+
     SELECT * INTO v_player
     FROM public.players
     WHERE id = p_player_id
-      AND is_connected = true;
+      AND room_id = v_room_id
+      AND is_connected = true
+    FOR UPDATE;
 
     IF v_player IS NULL THEN
         RAISE EXCEPTION 'Jogador não encontrado ou desconectado';
     END IF;
 
-    IF v_player.user_id IS NOT NULL AND v_player.user_id != auth.uid() THEN
+    IF v_player.user_id IS DISTINCT FROM auth.uid() THEN
         RAISE EXCEPTION 'Você só pode declarar sua própria eliminação';
     END IF;
 
@@ -1648,14 +1781,6 @@ BEGIN
         RAISE EXCEPTION 'Jogador já foi eliminado';
     END IF;
 
-    IF NOT EXISTS (
-        SELECT 1 FROM public.rooms
-        WHERE id = v_player.room_id
-          AND match_status = 'in_progress'
-    ) THEN
-        RAISE EXCEPTION 'Não há partida ativa nesta sala';
-    END IF;
-
     IF p_killer_player_id IS NOT NULL THEN
         IF p_killer_player_id = p_player_id THEN
             RAISE EXCEPTION 'Você não pode declarar a si mesmo como eliminador';
@@ -1664,19 +1789,16 @@ BEGIN
         IF NOT EXISTS (
             SELECT 1 FROM public.players
             WHERE id = p_killer_player_id
-              AND room_id = v_player.room_id
+              AND room_id = v_room_id
               AND in_match = true
         ) THEN
             RAISE EXCEPTION 'Eliminador inválido ou fora da partida atual';
         END IF;
     END IF;
 
-    v_room_lock := hashtext(v_player.room_id::text);
-    PERFORM pg_advisory_xact_lock(v_room_lock);
-
     SELECT COUNT(*) INTO v_elimination_order
     FROM public.players
-    WHERE room_id = v_player.room_id
+    WHERE room_id = v_room_id
       AND in_match = true
       AND is_alive = false
       AND elimination_order IS NOT NULL;
@@ -1697,25 +1819,26 @@ BEGIN
         SET eliminations_count = COALESCE(eliminations_count, 0) + 1,
             last_activity = NOW()
         WHERE id = p_killer_player_id
-          AND room_id = v_player.room_id;
+          AND room_id = v_room_id;
     END IF;
 
     UPDATE public.combat_notifications
     SET status = 'cancelled',
         updated_at = NOW()
-    WHERE room_id = v_player.room_id
+    WHERE room_id = v_room_id
       AND status IN ('pending', 'in_progress')
       AND (attacker_id = p_player_id OR defender_id = p_player_id);
 
-    PERFORM public._cleanup_opportunity_rounds_for_player(v_player.room_id, p_player_id);
-    PERFORM public._advance_turn_internal(v_player.room_id, p_player_id);
+    PERFORM public._cleanup_opportunity_rounds_for_player(v_room_id, p_player_id);
+    PERFORM public._advance_turn_internal(v_room_id, p_player_id);
 
     RETURN json_build_object(
         'success', true,
+        'room_id', v_room_id,
         'elimination_order', v_elimination_order
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.master_eliminate_player(
     p_room_id VARCHAR(6),
@@ -1726,10 +1849,13 @@ DECLARE
     v_room RECORD;
     v_target RECORD;
     v_elimination_order INTEGER;
-    v_room_lock BIGINT;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
     END IF;
 
     SELECT * INTO v_room
@@ -1757,7 +1883,8 @@ BEGIN
     SELECT * INTO v_target
     FROM public.players
     WHERE id = p_player_id
-      AND room_id = p_room_id;
+      AND room_id = p_room_id
+    FOR UPDATE;
 
     IF v_target IS NULL THEN
         RAISE EXCEPTION 'Jogador não encontrado nesta sala';
@@ -1789,9 +1916,6 @@ BEGIN
             RAISE EXCEPTION 'Eliminador inválido ou fora da partida atual';
         END IF;
     END IF;
-
-    v_room_lock := hashtext(p_room_id::text);
-    PERFORM pg_advisory_xact_lock(v_room_lock);
 
     SELECT COUNT(*) INTO v_elimination_order
     FROM public.players
@@ -1835,9 +1959,9 @@ BEGIN
         'elimination_order', v_elimination_order
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
--- Ressuscita jogador eliminado mantendo o abate do eliminador e reajustando elimination_order
+-- Ressuscita jogador eliminado mantendo a flexibilidade da mesa e reajustando elimination_order
 CREATE OR REPLACE FUNCTION public.revive_player(
     p_room_id VARCHAR(6),
     p_player_id UUID,
@@ -1849,11 +1973,14 @@ DECLARE
     v_is_self BOOLEAN := false;
     v_is_master BOOLEAN := false;
     v_safe_hp INTEGER;
-    v_room_lock BIGINT;
     v_next_turn_order JSONB;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
     END IF;
 
     SELECT * INTO v_room
@@ -1872,7 +1999,8 @@ BEGIN
     SELECT * INTO v_target
     FROM public.players
     WHERE id = p_player_id
-      AND room_id = p_room_id;
+      AND room_id = p_room_id
+    FOR UPDATE;
 
     IF v_target IS NULL THEN
         RAISE EXCEPTION 'Jogador não encontrado nesta sala';
@@ -1901,9 +2029,6 @@ BEGIN
 
     v_safe_hp := LEAST(GREATEST(COALESCE(p_revive_hp, 20), 1), 999);
 
-    v_room_lock := hashtext(p_room_id::text);
-    PERFORM pg_advisory_xact_lock(v_room_lock);
-
     PERFORM set_config('app.allow_match_field_update', 'true', true);
 
     IF v_target.elimination_order IS NOT NULL THEN
@@ -1922,7 +2047,7 @@ BEGIN
         killed_by_player_id = NULL,
         counters = jsonb_set(
             CASE
-                WHEN counters IS NOT NULL AND counters <> '{}'::jsonb THEN counters
+                WHEN counters IS NOT NULL AND jsonb_typeof(counters) = 'object' AND counters <> '{}'::jsonb THEN counters
                 ELSE jsonb_build_object('vida', v_safe_hp, 'vida_max', 20)
             END,
             '{vida}',
@@ -1960,6 +2085,10 @@ DECLARE
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
     END IF;
 
     SELECT * INTO v_room FROM public.rooms WHERE id = p_room_id FOR UPDATE;
@@ -2010,7 +2139,7 @@ BEGIN
 
     RETURN json_build_object('success', true);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- ================================
 -- SEÇÃO 5: ATOMIC COMBAT FUNCTIONS (BLINDADAS — v0.4)
@@ -2044,6 +2173,17 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
     END IF;
 
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
+    END IF;
+
+    IF p_defender_ids IS NULL OR array_length(p_defender_ids, 1) IS NULL THEN
+        RETURN json_build_object('success', false, 'error', 'Selecione pelo menos um defensor');
+    END IF;
+
+    v_lock_key := hashtext('combat_' || p_room_id::text);
+    PERFORM pg_advisory_xact_lock(v_lock_key);
+
     SELECT * INTO v_attacker
     FROM public.players
     WHERE id = p_attacker_id
@@ -2056,7 +2196,7 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Atacante inválido, fora da partida ou desconectado');
     END IF;
 
-    IF v_attacker.user_id IS NOT NULL AND v_attacker.user_id != auth.uid() THEN
+    IF v_attacker.user_id IS DISTINCT FROM auth.uid() THEN
         RETURN json_build_object('success', false, 'error', 'Você só pode iniciar combate com o seu próprio jogador');
     END IF;
 
@@ -2067,13 +2207,6 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Inicie uma partida antes de iniciar combates');
     END IF;
 
-    IF p_defender_ids IS NULL OR array_length(p_defender_ids, 1) IS NULL THEN
-        RETURN json_build_object('success', false, 'error', 'Selecione pelo menos um defensor');
-    END IF;
-
-    v_lock_key := hashtext('combat_' || p_room_id::text);
-    PERFORM pg_advisory_xact_lock(v_lock_key);
-
     IF EXISTS (
         SELECT 1 FROM public.combat_notifications
         WHERE room_id = p_room_id
@@ -2082,14 +2215,21 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Já existe um combate ativo na sala');
     END IF;
 
+    -- Filtra previamente defensores válidos, vivos e conectados antes de decidir combat_group_id
     SELECT ARRAY(
-        SELECT DISTINCT d_id
+        SELECT DISTINCT p.id
         FROM unnest(p_defender_ids) AS d_id
-        WHERE d_id IS NOT NULL AND d_id <> p_attacker_id
+        JOIN public.players p ON p.id = d_id
+        WHERE d_id IS NOT NULL
+          AND d_id <> p_attacker_id
+          AND p.room_id = p_room_id
+          AND p.is_connected = true
+          AND p.in_match = true
+          AND p.is_alive = true
     ) INTO v_unique_defenders;
 
     IF v_unique_defenders IS NULL OR array_length(v_unique_defenders, 1) IS NULL THEN
-        RETURN json_build_object('success', false, 'error', 'Selecione pelo menos um defensor válido');
+        RETURN json_build_object('success', false, 'error', 'Nenhum defensor válido encontrado');
     END IF;
 
     IF array_length(v_unique_defenders, 1) > 1 THEN
@@ -2163,13 +2303,21 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Nenhum defensor válido encontrado');
     END IF;
 
+    -- Garante que um combate de 1 linha nunca carregue combat_group_id órfão em corrida de desconexão
+    IF array_length(v_created_ids, 1) = 1 AND v_group_id IS NOT NULL THEN
+        UPDATE public.combat_notifications
+        SET combat_group_id = NULL
+        WHERE id = v_created_ids[1];
+        v_group_id := NULL;
+    END IF;
+
     RETURN json_build_object(
         'success', true,
         'combat_ids', v_created_ids,
         'combat_group_id', v_group_id
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.confirm_defense_weapon(
     p_combat_id UUID,
@@ -2184,6 +2332,10 @@ DECLARE
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
     END IF;
 
     SELECT * INTO v_combat
@@ -2211,7 +2363,28 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Apenas o defensor pode confirmar sua arma');
     END IF;
 
-    v_round_data := COALESCE(p_round_data, '[]'::jsonb);
+    IF p_round_data IS NULL OR jsonb_typeof(p_round_data) <> 'array' THEN
+        RETURN json_build_object('success', false, 'error', 'Estrutura de rodadas inválida');
+    END IF;
+
+    IF jsonb_array_length(p_round_data) < 1 OR jsonb_array_length(p_round_data) > 30 THEN
+        RETURN json_build_object('success', false, 'error', 'Número de rodadas inválido (deve ser entre 1 e 30)');
+    END IF;
+
+    -- Sanitiza rodadas vindas do cliente: garante que nenhuma chegue pré-rolada/forjada
+    SELECT COALESCE(jsonb_agg(
+        jsonb_build_object(
+            'round', ord::integer,
+            'who_acts', CASE WHEN elem->>'who_acts' = 'defender' THEN 'defender' ELSE 'attacker' END,
+            'action_type', CASE WHEN elem->>'action_type' = 'counter' THEN 'counter' ELSE 'attack' END,
+            'attacker', jsonb_build_object('rolled', false, 'roll', '[]'::jsonb, 'total', 0),
+            'defender', jsonb_build_object('rolled', false, 'roll', '[]'::jsonb, 'total', 0),
+            'completed', false
+        )
+        ORDER BY ord
+    ), '[]'::jsonb)
+    INTO v_round_data
+    FROM jsonb_array_elements(p_round_data) WITH ORDINALITY AS t(elem, ord);
 
     IF v_combat.attacker_shared_roll IS NOT NULL
        AND COALESCE((v_combat.attacker_shared_roll->>'rolled')::boolean, false) = true
@@ -2224,7 +2397,7 @@ BEGIN
     UPDATE public.combat_notifications
     SET defender_weapon = p_defender_weapon,
         round_data = v_round_data,
-        total_rounds = GREATEST(COALESCE(p_total_rounds, 1), 1),
+        total_rounds = jsonb_array_length(v_round_data),
         current_round = 1,
         combat_phase = 'rolling',
         status = 'in_progress',
@@ -2245,6 +2418,10 @@ DECLARE
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
     END IF;
 
     IF p_combat_group_id IS NULL THEN
@@ -2273,6 +2450,18 @@ BEGIN
 
     IF NOT v_is_participant AND NOT public.is_user_admin() THEN
         RETURN json_build_object('success', false, 'error', 'Apenas participantes do combate podem executar esta ação');
+    END IF;
+
+    IF p_action IN ('advance_round_1', 'show_results') THEN
+        IF EXISTS (
+            SELECT 1
+            FROM public.combat_notifications
+            WHERE combat_group_id = p_combat_group_id
+              AND status IN ('pending', 'in_progress')
+              AND combat_phase = 'weapon_selection'
+        ) THEN
+            RETURN json_build_object('success', false, 'error', 'Aguarde todos os defensores confirmarem sua arma');
+        END IF;
     END IF;
 
     IF p_action = 'advance_round_1' THEN
@@ -2330,12 +2519,36 @@ CREATE OR REPLACE FUNCTION public.add_opportunity_attack(
 ) RETURNS JSON AS $$
 DECLARE
     v_combat RECORD;
+    v_player_name TEXT;
     v_round_data JSONB;
     v_new_round JSONB;
     v_opp_used JSONB;
+    v_group_id UUID;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
+    END IF;
+
+    IF p_target IS NULL OR p_target NOT IN ('attacker', 'defender') THEN
+        RETURN json_build_object('success', false, 'error', 'Alvo do ataque de oportunidade inválido');
+    END IF;
+
+    -- Serializa o grupo inteiro em ordem determinística para impedir ataque de oportunidade duplo concorrente
+    SELECT combat_group_id INTO v_group_id
+    FROM public.combat_notifications
+    WHERE id = p_combat_id;
+
+    IF v_group_id IS NOT NULL THEN
+        PERFORM id
+        FROM public.combat_notifications
+        WHERE combat_group_id = v_group_id
+          AND status IN ('pending', 'in_progress')
+        ORDER BY id ASC
+        FOR UPDATE;
     END IF;
 
     SELECT * INTO v_combat
@@ -2359,32 +2572,59 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Ataques de oportunidade não permitidos neste combate');
     END IF;
 
+    IF jsonb_array_length(COALESCE(v_combat.round_data, '[]'::jsonb)) >= 30 THEN
+        RETURN json_build_object('success', false, 'error', 'Limite máximo de rodadas atingido');
+    END IF;
+
     IF p_player_id = v_combat.attacker_id OR p_player_id = v_combat.defender_id THEN
         RETURN json_build_object('success', false, 'error', 'Participantes do combate não podem dar ataque de oportunidade');
     END IF;
 
-    IF NOT EXISTS (
-        SELECT 1 FROM public.players p
-        WHERE p.id = p_player_id
-          AND p.room_id = v_combat.room_id
-          AND p.is_connected = true
-          AND p.in_match = true
-          AND p.is_alive = true
-          AND p.user_id = auth.uid()
+    IF v_combat.combat_group_id IS NOT NULL AND EXISTS (
+        SELECT 1
+        FROM public.combat_notifications gc
+        WHERE gc.combat_group_id = v_combat.combat_group_id
+          AND gc.status IN ('pending', 'in_progress')
+          AND (gc.attacker_id = p_player_id OR gc.defender_id = p_player_id)
     ) THEN
+        RETURN json_build_object('success', false, 'error', 'Participantes do combate não podem dar ataque de oportunidade');
+    END IF;
+
+    SELECT p.name INTO v_player_name
+    FROM public.players p
+    WHERE p.id = p_player_id
+      AND p.room_id = v_combat.room_id
+      AND p.is_connected = true
+      AND p.in_match = true
+      AND p.is_alive = true
+      AND p.user_id = auth.uid();
+
+    IF v_player_name IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Apenas jogadores vivos na partida podem dar ataque de oportunidade');
     END IF;
 
-    IF v_combat.opportunity_attacks_used @> to_jsonb(p_player_id::text)::jsonb THEN
+    IF COALESCE(v_combat.opportunity_attacks_used, '[]'::jsonb) @> to_jsonb(p_player_id::text)::jsonb
+       OR (
+           v_combat.combat_group_id IS NOT NULL AND EXISTS (
+               SELECT 1
+               FROM public.combat_notifications gc
+               WHERE gc.combat_group_id = v_combat.combat_group_id
+                 AND gc.status IN ('pending', 'in_progress')
+                 AND COALESCE(gc.opportunity_attacks_used, '[]'::jsonb) @> to_jsonb(p_player_id::text)::jsonb
+           )
+       ) THEN
         RETURN json_build_object('success', false, 'error', 'Você já usou seu ataque de oportunidade');
     END IF;
 
+    v_round_data := COALESCE(v_combat.round_data, '[]'::jsonb);
+    v_opp_used := COALESCE(v_combat.opportunity_attacks_used, '[]'::jsonb);
+
     v_new_round := jsonb_build_object(
-        'round', jsonb_array_length(v_combat.round_data) + 1,
+        'round', jsonb_array_length(v_round_data) + 1,
         'who_acts', 'opportunity',
         'action_type', 'opportunity',
         'opportunity_attacker_id', p_player_id,
-        'opportunity_attacker_name', p_player_name,
+        'opportunity_attacker_name', v_player_name,
         'opportunity_weapon', p_weapon,
         'opportunity_target', p_target,
         'attacker', jsonb_build_object('rolled', false, 'roll', '[]'::jsonb, 'total', 0),
@@ -2392,8 +2632,8 @@ BEGIN
         'completed', false
     );
 
-    v_round_data := v_combat.round_data || jsonb_build_array(v_new_round);
-    v_opp_used := v_combat.opportunity_attacks_used || to_jsonb(ARRAY[p_player_id::text]);
+    v_round_data := v_round_data || jsonb_build_array(v_new_round);
+    v_opp_used := v_opp_used || to_jsonb(ARRAY[p_player_id::text]);
 
     UPDATE public.combat_notifications
     SET round_data = v_round_data,
@@ -2404,7 +2644,7 @@ BEGIN
 
     RETURN json_build_object('success', true);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 DROP FUNCTION IF EXISTS public.update_combat_roll(UUID, INTEGER, BOOLEAN, JSONB, INTEGER);
 CREATE OR REPLACE FUNCTION public.update_combat_roll(
@@ -2421,9 +2661,31 @@ DECLARE
     v_side TEXT;
     v_round_data JSONB;
     v_expected_player_id UUID;
+    v_safe_roll JSONB;
+    v_safe_total INTEGER;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
+    END IF;
+
+    v_safe_roll := COALESCE(p_roll, '[]'::jsonb);
+    IF jsonb_typeof(v_safe_roll) <> 'array'
+       OR jsonb_array_length(v_safe_roll) = 0
+       OR jsonb_array_length(v_safe_roll) > 20 THEN
+        RETURN json_build_object('success', false, 'error', 'Rolagem de dados inválida');
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(v_safe_roll) AS elem
+        WHERE jsonb_typeof(elem) <> 'number'
+           OR elem::text !~ '^(0|[1-9]|1[0-9]|20)$'
+    ) THEN
+        RETURN json_build_object('success', false, 'error', 'Valor de dado fora do intervalo permitido');
     END IF;
 
     SELECT * INTO v_combat
@@ -2433,6 +2695,10 @@ BEGIN
 
     IF v_combat IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Combate não encontrado');
+    END IF;
+
+    IF v_combat.status NOT IN ('pending', 'in_progress') OR v_combat.combat_phase != 'rolling' THEN
+        RETURN json_build_object('success', false, 'error', 'Combate não está na fase de rolagem');
     END IF;
 
     IF p_round_index < 0 OR p_round_index >= jsonb_array_length(v_combat.round_data) THEN
@@ -2467,8 +2733,12 @@ BEGIN
         RETURN json_build_object('success', false, 'error', 'Já rolou nesta rodada');
     END IF;
 
+    SELECT LEAST(GREATEST(COALESCE(SUM((elem::text)::INTEGER), 0), 0), 400)
+    INTO v_safe_total
+    FROM jsonb_array_elements(v_safe_roll) AS elem;
+
     v_round := jsonb_set(v_round, ARRAY[v_side],
-        jsonb_build_object('rolled', true, 'roll', p_roll, 'total', p_total)
+        jsonb_build_object('rolled', true, 'roll', v_safe_roll, 'total', v_safe_total)
     );
 
     IF COALESCE((v_round->'attacker'->>'rolled')::boolean, false) = true
@@ -2485,7 +2755,7 @@ BEGIN
 
     RETURN json_build_object('success', true, 'round', v_round);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.update_combat_group_shared_roll(
     p_combat_group_id UUID,
@@ -2499,38 +2769,101 @@ DECLARE
     v_round JSONB;
     v_round_data JSONB;
     v_updated_count INTEGER := 0;
+    v_safe_roll JSONB;
+    v_safe_total INTEGER;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
     END IF;
 
     IF p_combat_group_id IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Grupo de combate inválido');
     END IF;
 
-    v_shared_roll := jsonb_build_object('rolled', true, 'roll', p_roll, 'total', p_total);
+    v_safe_roll := COALESCE(p_roll, '[]'::jsonb);
+    IF jsonb_typeof(v_safe_roll) <> 'array'
+       OR jsonb_array_length(v_safe_roll) = 0
+       OR jsonb_array_length(v_safe_roll) > 20 THEN
+        RETURN json_build_object('success', false, 'error', 'Rolagem de dados inválida');
+    END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(v_safe_roll) AS elem
+        WHERE jsonb_typeof(elem) <> 'number'
+           OR elem::text !~ '^(0|[1-9]|1[0-9]|20)$'
+    ) THEN
+        RETURN json_build_object('success', false, 'error', 'Valor de dado fora do intervalo permitido');
+    END IF;
+
+    SELECT LEAST(GREATEST(COALESCE(SUM((elem::text)::INTEGER), 0), 0), 400)
+    INTO v_safe_total
+    FROM jsonb_array_elements(v_safe_roll) AS elem;
+    v_shared_roll := jsonb_build_object('rolled', true, 'roll', v_safe_roll, 'total', v_safe_total);
+
+    -- 1. Trava todas as linhas ativas do grupo em ordem determinística antes de validar/gravar (evita commit parcial)
+    PERFORM id
+    FROM public.combat_notifications
+    WHERE combat_group_id = p_combat_group_id
+      AND status IN ('pending', 'in_progress')
+    ORDER BY id ASC
+    FOR UPDATE;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM public.combat_notifications
+        WHERE combat_group_id = p_combat_group_id
+          AND status IN ('pending', 'in_progress')
+    ) THEN
+        RETURN json_build_object('success', false, 'error', 'Nenhum combate ativo encontrado neste grupo');
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.combat_notifications
+        WHERE combat_group_id = p_combat_group_id
+          AND status IN ('pending', 'in_progress')
+          AND combat_phase = 'results'
+    ) THEN
+        RETURN json_build_object('success', false, 'error', 'Combate já está na fase de resultados');
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM public.combat_notifications gc
+        WHERE gc.combat_group_id = p_combat_group_id
+          AND gc.status IN ('pending', 'in_progress')
+          AND NOT EXISTS (
+              SELECT 1 FROM public.players p
+              WHERE p.id = gc.attacker_id
+                AND p.user_id = auth.uid()
+          )
+    ) THEN
+        RETURN json_build_object('success', false, 'error', 'Apenas o atacante pode registrar o ataque compartilhado');
+    END IF;
+
+    IF NOT COALESCE(p_allow_adjust, false) AND EXISTS (
+        SELECT 1
+        FROM public.combat_notifications
+        WHERE combat_group_id = p_combat_group_id
+          AND status IN ('pending', 'in_progress')
+          AND COALESCE((attacker_shared_roll->>'rolled')::boolean, false) = true
+    ) THEN
+        RETURN json_build_object('success', false, 'error', 'Ataque compartilhado já foi rolado');
+    END IF;
+
+    -- 2. Todas as validações aprovadas: grava atomicamente em todo o grupo
     FOR v_combat IN
         SELECT *
         FROM public.combat_notifications
         WHERE combat_group_id = p_combat_group_id
           AND status IN ('pending', 'in_progress')
         ORDER BY id ASC
-        FOR UPDATE
     LOOP
-        IF NOT EXISTS (
-            SELECT 1 FROM public.players p
-            WHERE p.id = v_combat.attacker_id
-              AND p.user_id = auth.uid()
-        ) THEN
-            RETURN json_build_object('success', false, 'error', 'Apenas o atacante pode registrar o ataque compartilhado');
-        END IF;
-
-        IF NOT COALESCE(p_allow_adjust, false)
-           AND COALESCE((v_combat.attacker_shared_roll->>'rolled')::boolean, false) = true THEN
-            RETURN json_build_object('success', false, 'error', 'Ataque compartilhado já foi rolado');
-        END IF;
-
         IF v_combat.combat_phase = 'rolling'
            AND jsonb_array_length(v_combat.round_data) > 0
            AND (v_combat.round_data->0->>'action_type') = 'attack' THEN
@@ -2558,13 +2891,9 @@ BEGIN
         v_updated_count := v_updated_count + 1;
     END LOOP;
 
-    IF v_updated_count = 0 THEN
-        RETURN json_build_object('success', false, 'error', 'Nenhum combate ativo encontrado neste grupo');
-    END IF;
-
     RETURN json_build_object('success', true, 'updated', v_updated_count);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.update_combat_equipment(
     p_combat_id UUID,
@@ -2580,9 +2909,28 @@ DECLARE
     v_round JSONB;
     v_round_data JSONB;
     v_safe_defense INTEGER;
+    v_group_id UUID;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
+    END IF;
+
+    -- Adquire locks em ordem determinística no grupo antes de travar a linha alvo (evita deadlock AB-BA)
+    SELECT combat_group_id INTO v_group_id
+    FROM public.combat_notifications
+    WHERE id = p_combat_id;
+
+    IF v_group_id IS NOT NULL THEN
+        PERFORM id
+        FROM public.combat_notifications
+        WHERE combat_group_id = v_group_id
+          AND status IN ('pending', 'in_progress')
+        ORDER BY id ASC
+        FOR UPDATE;
     END IF;
 
     SELECT * INTO v_combat
@@ -2661,7 +3009,7 @@ BEGIN
 
     RETURN json_build_object('success', true);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.advance_combat_round(
     p_combat_id UUID
@@ -2673,6 +3021,10 @@ DECLARE
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
     END IF;
 
     SELECT * INTO v_combat
@@ -2731,12 +3083,19 @@ CREATE OR REPLACE FUNCTION public.manage_combat_rounds(
 DECLARE
     v_combat RECORD;
     v_round_data JSONB;
+    v_opp_used JSONB;
+    v_removed_round JSONB;
+    v_removed_opp_id TEXT;
     v_len INTEGER;
     v_item_from JSONB;
     v_item_to JSONB;
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
     END IF;
 
     SELECT * INTO v_combat
@@ -2761,10 +3120,15 @@ BEGIN
     END IF;
 
     v_round_data := COALESCE(v_combat.round_data, '[]'::jsonb);
+    v_opp_used := COALESCE(v_combat.opportunity_attacks_used, '[]'::jsonb);
     v_len := jsonb_array_length(v_round_data);
 
     IF p_action = 'add' THEN
-        IF p_who_acts NOT IN ('attacker', 'defender') THEN
+        IF v_len >= 25 THEN
+            RETURN json_build_object('success', false, 'error', 'Limite máximo de 25 rodadas atingido');
+        END IF;
+
+        IF p_who_acts IS NULL OR p_who_acts NOT IN ('attacker', 'defender') THEN
             RETURN json_build_object('success', false, 'error', 'Tipo de rodada inválido');
         END IF;
 
@@ -2782,6 +3146,17 @@ BEGIN
     ELSIF p_action = 'remove_last' THEN
         IF v_len <= 1 OR v_combat.current_round >= v_len THEN
             RETURN json_build_object('success', false, 'error', 'Não é possível remover a rodada atual ou concluída');
+        END IF;
+
+        v_removed_round := v_round_data->(v_len - 1);
+        IF (v_removed_round->>'action_type') = 'opportunity' THEN
+            v_removed_opp_id := v_removed_round->>'opportunity_attacker_id';
+            IF v_removed_opp_id IS NOT NULL THEN
+                SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
+                INTO v_opp_used
+                FROM jsonb_array_elements(v_opp_used) AS elem
+                WHERE elem #>> '{}' IS DISTINCT FROM v_removed_opp_id;
+            END IF;
         END IF;
 
         SELECT COALESCE(jsonb_agg(elem ORDER BY ord), '[]'::jsonb)
@@ -2812,12 +3187,13 @@ BEGIN
     UPDATE public.combat_notifications
     SET round_data = v_round_data,
         total_rounds = jsonb_array_length(v_round_data),
+        opportunity_attacks_used = v_opp_used,
         updated_at = NOW()
     WHERE id = p_combat_id;
 
     RETURN json_build_object('success', true);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.swap_combat_defender(
     p_combat_id UUID,
@@ -2830,6 +3206,10 @@ DECLARE
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
+    END IF;
+
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
     END IF;
 
     SELECT * INTO v_combat
@@ -2895,6 +3275,7 @@ BEGIN
                     'completed', false
                 )
             ),
+            opportunity_attacks_used = '[]'::jsonb,
             updated_at = NOW()
         WHERE id = p_combat_id;
     ELSE
@@ -2908,13 +3289,14 @@ BEGIN
             current_round = 0,
             total_rounds = 0,
             round_data = '[]'::jsonb,
+            opportunity_attacks_used = '[]'::jsonb,
             updated_at = NOW()
         WHERE id = p_combat_id;
     END IF;
 
     RETURN json_build_object('success', true);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.cancel_combat(
     p_combat_id UUID DEFAULT NULL,
@@ -2923,16 +3305,23 @@ CREATE OR REPLACE FUNCTION public.cancel_combat(
 ) RETURNS JSON AS $$
 DECLARE
     v_combat RECORD;
+    v_player_room_id VARCHAR(6);
 BEGIN
     IF auth.uid() IS NULL THEN
         RETURN json_build_object('success', false, 'error', 'Usuário não autenticado');
     END IF;
 
+    IF public.is_user_banned() THEN
+        RETURN json_build_object('success', false, 'error', 'Conta banida');
+    END IF;
+
     IF p_player_id IS NOT NULL THEN
-        IF NOT EXISTS (
-            SELECT 1 FROM public.players
-            WHERE id = p_player_id AND user_id = auth.uid()
-        ) AND NOT public.is_user_admin() THEN
+        SELECT room_id INTO v_player_room_id
+        FROM public.players
+        WHERE id = p_player_id
+          AND (user_id = auth.uid() OR public.is_user_admin());
+
+        IF v_player_room_id IS NULL THEN
             RETURN json_build_object('success', false, 'error', 'Sem permissão para cancelar combates deste jogador');
         END IF;
 
@@ -2941,6 +3330,8 @@ BEGIN
             updated_at = NOW()
         WHERE status IN ('pending', 'in_progress')
           AND (attacker_id = p_player_id OR defender_id = p_player_id);
+
+        PERFORM public._cleanup_opportunity_rounds_for_player(v_player_room_id, p_player_id);
 
         RETURN json_build_object('success', true);
     END IF;
@@ -3007,6 +3398,8 @@ CREATE OR REPLACE FUNCTION public.admin_ban_user(
     p_user_id UUID,
     p_reason TEXT DEFAULT 'Violação das regras'
 ) RETURNS JSON AS $$
+DECLARE
+    v_banned_player RECORD;
 BEGIN
     IF NOT public.is_user_admin() THEN
         RAISE EXCEPTION 'Não autorizado: apenas administradores';
@@ -3039,6 +3432,14 @@ BEGIN
           OR cn.defender_id IN (SELECT id FROM public.players WHERE user_id = p_user_id)
       );
 
+    -- Limpa ataques de oportunidade pendentes e avança turno caso o usuário banido estivesse na vez
+    FOR v_banned_player IN
+        SELECT id, room_id FROM public.players WHERE user_id = p_user_id
+    LOOP
+        PERFORM public._cleanup_opportunity_rounds_for_player(v_banned_player.room_id, v_banned_player.id);
+        PERFORM public._advance_turn_internal(v_banned_player.room_id, v_banned_player.id);
+    END LOOP;
+
     DELETE FROM public.players
     WHERE user_id = p_user_id
       AND COALESCE(in_match, false) = false;
@@ -3058,7 +3459,7 @@ BEGIN
         'reason', p_reason
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.admin_unban_user(
     p_user_id UUID
@@ -3407,6 +3808,10 @@ BEGIN
         RAISE EXCEPTION 'Usuário não autenticado';
     END IF;
 
+    IF public.is_user_banned() THEN
+        RAISE EXCEPTION 'Conta banida';
+    END IF;
+
     SELECT * INTO v_room FROM public.rooms WHERE id = p_room_id FOR UPDATE;
     IF v_room IS NULL THEN
         RAISE EXCEPTION 'Sala não encontrada';
@@ -3421,12 +3826,27 @@ BEGIN
         RAISE EXCEPTION 'Apenas o anfitrião da sala pode expulsar jogadores';
     END IF;
 
+    IF p_player_id = v_room.master_player_id THEN
+        RAISE EXCEPTION 'O anfitrião não pode expulsar a si mesmo';
+    END IF;
+
+    IF v_room.match_status = 'in_progress'
+       AND NOT public.is_user_admin()
+       AND EXISTS (
+           SELECT 1 FROM public.players
+           WHERE id = p_player_id
+             AND room_id = p_room_id
+             AND in_match = true
+       ) THEN
+        RAISE EXCEPTION 'Não é possível expulsar um jogador participante durante uma partida ativa';
+    END IF;
+
     DELETE FROM public.players
     WHERE id = p_player_id AND room_id = p_room_id;
 
     RETURN json_build_object('success', true);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 -- ================================
 -- SEÇÃO 9: ADMIN — MATCH CRUD & SYNC
@@ -3445,7 +3865,7 @@ BEGIN
     SELECT room_name INTO v_room_name
     FROM public.match_history WHERE id = p_match_id;
 
-    IF v_room_name IS NULL THEN
+    IF NOT FOUND THEN
         RAISE EXCEPTION 'Partida não encontrada';
     END IF;
 
@@ -3457,7 +3877,7 @@ BEGIN
 
     RETURN json_build_object('success', true, 'room_name', v_room_name);
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.admin_delete_match_participant(
     p_match_id UUID,
@@ -4074,6 +4494,8 @@ CREATE OR REPLACE FUNCTION public.admin_list_rooms(
 DECLARE
     v_rooms JSON;
     v_total INTEGER;
+    v_safe_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 200);
+    v_safe_offset INTEGER := GREATEST(COALESCE(p_offset, 0), 0);
 BEGIN
     IF NOT public.is_user_admin() THEN
         RAISE EXCEPTION 'Não autorizado: apenas administradores';
@@ -4095,12 +4517,17 @@ BEGIN
             r.match_status,
             r.created_at,
             r.last_activity,
-            (SELECT COUNT(*) FROM public.players p WHERE p.room_id = r.id) AS total_players,
-            (SELECT COUNT(*) FROM public.players p WHERE p.room_id = r.id AND p.is_connected = true) AS connected_players
-        FROM public.rooms r
-        WHERE p_include_inactive OR r.is_active = true
-        ORDER BY r.created_at DESC
-        LIMIT p_limit OFFSET p_offset
+            COUNT(p.id) AS total_players,
+            COUNT(p.id) FILTER (WHERE p.is_connected = true) AS connected_players
+        FROM (
+            SELECT *
+            FROM public.rooms
+            WHERE p_include_inactive OR is_active = true
+            ORDER BY created_at DESC
+            LIMIT v_safe_limit OFFSET v_safe_offset
+        ) r
+        LEFT JOIN public.players p ON p.room_id = r.id
+        GROUP BY r.id, r.name, r.master_name, r.is_active, r.match_status, r.created_at, r.last_activity
     ) room_data;
 
     RETURN json_build_object(
@@ -4109,7 +4536,7 @@ BEGIN
         'rooms', COALESCE(v_rooms, '[]'::json)
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.admin_list_users(
     p_search TEXT DEFAULT NULL,
@@ -4121,6 +4548,8 @@ DECLARE
     v_users JSON;
     v_total INTEGER;
     v_escaped_search TEXT;
+    v_safe_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 200);
+    v_safe_offset INTEGER := GREATEST(COALESCE(p_offset, 0), 0);
 BEGIN
     IF NOT public.is_user_admin() THEN
         RAISE EXCEPTION 'Não autorizado: apenas administradores';
@@ -4158,7 +4587,7 @@ BEGIN
         WHERE (v_escaped_search IS NULL OR up.display_name ILIKE '%' || v_escaped_search || '%' ESCAPE '\')
           AND (NOT p_banned_only OR up.banned_at IS NOT NULL)
         ORDER BY up.created_at DESC
-        LIMIT p_limit OFFSET p_offset
+        LIMIT v_safe_limit OFFSET v_safe_offset
     ) user_data;
 
     RETURN json_build_object(
@@ -4167,7 +4596,7 @@ BEGIN
         'users', COALESCE(v_users, '[]'::json)
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.admin_get_match_history(
     p_room_id VARCHAR(6) DEFAULT NULL,
@@ -4177,6 +4606,8 @@ CREATE OR REPLACE FUNCTION public.admin_get_match_history(
 DECLARE
     v_matches JSON;
     v_total INTEGER;
+    v_safe_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 200);
+    v_safe_offset INTEGER := GREATEST(COALESCE(p_offset, 0), 0);
 BEGIN
     IF NOT public.is_user_admin() THEN
         RAISE EXCEPTION 'Não autorizado: apenas administradores';
@@ -4218,7 +4649,7 @@ BEGIN
         FROM public.match_history mh
         WHERE p_room_id IS NULL OR mh.room_id = p_room_id
         ORDER BY mh.ended_at DESC
-        LIMIT p_limit OFFSET p_offset
+        LIMIT v_safe_limit OFFSET v_safe_offset
     ) match_data;
 
     RETURN json_build_object(
@@ -4227,7 +4658,7 @@ BEGIN
         'matches', COALESCE(v_matches, '[]'::json)
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.admin_get_dashboard()
 RETURNS JSON AS $$
@@ -4284,6 +4715,8 @@ CREATE OR REPLACE FUNCTION public.admin_get_audit_log(
 DECLARE
     v_logs JSON;
     v_total INTEGER;
+    v_safe_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 200);
+    v_safe_offset INTEGER := GREATEST(COALESCE(p_offset, 0), 0);
 BEGIN
     IF NOT public.is_user_admin() THEN
         RAISE EXCEPTION 'Não autorizado: apenas administradores';
@@ -4304,7 +4737,7 @@ BEGIN
         FROM public.admin_audit_log al
         LEFT JOIN public.user_profiles up ON up.id = al.admin_user_id
         ORDER BY al.created_at DESC
-        LIMIT p_limit OFFSET p_offset
+        LIMIT v_safe_limit OFFSET v_safe_offset
     ) log_data;
 
     RETURN json_build_object(
@@ -4313,7 +4746,7 @@ BEGIN
         'logs', COALESCE(v_logs, '[]'::json)
     );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp;
 
 CREATE OR REPLACE FUNCTION public.admin_get_user_details(
     p_user_id UUID
@@ -4481,6 +4914,7 @@ DECLARE
     v_is_winner BOOLEAN;
     v_survival_points INTEGER;
     v_eliminations_made INTEGER;
+    v_eliminated_count INTEGER;
     v_ended_count INTEGER := 0;
 BEGIN
     IF current_setting('app.is_scheduled_job', true) IS DISTINCT FROM 'true'
@@ -4505,16 +4939,30 @@ BEGIN
               WHERE c.room_id = r.id
                 AND c.updated_at > NOW() - INTERVAL '2 hours'
           )
+        FOR UPDATE OF r SKIP LOCKED
     LOOP
         SELECT COUNT(*) INTO v_total
         FROM public.players
         WHERE room_id = v_room.id
           AND in_match = true;
 
-        IF v_total = 0 THEN
+        SELECT COUNT(*) INTO v_eliminated_count
+        FROM public.players
+        WHERE room_id = v_room.id
+          AND in_match = true
+          AND is_alive = false;
+
+        -- Se ninguém foi eliminado ou há menos de 2 jogadores, cancela sem premiar vitória gratuita
+        IF v_total < 2 OR v_eliminated_count = 0 THEN
+            DELETE FROM public.combat_notifications
+            WHERE room_id = v_room.id;
+
             UPDATE public.rooms SET
                 match_status = NULL,
                 match_started_at = NULL,
+                turn_order = '[]'::jsonb,
+                current_turn_player_id = NULL,
+                turn_number = 1,
                 last_activity = NOW()
             WHERE id = v_room.id;
 
@@ -4547,10 +4995,10 @@ BEGIN
 
         v_winner_user_id := v_winner.user_id;
         IF v_winner_user_id IS NULL AND v_winner.name IS NOT NULL THEN
-            SELECT id INTO v_winner_user_id
+            SELECT CASE WHEN COUNT(*) = 1 THEN (ARRAY_AGG(id))[1] ELSE NULL END
+            INTO v_winner_user_id
             FROM public.user_profiles
-            WHERE LOWER(TRIM(display_name)) = LOWER(TRIM(v_winner.name))
-            LIMIT 1;
+            WHERE LOWER(TRIM(display_name)) = LOWER(TRIM(v_winner.name));
         END IF;
 
         INSERT INTO public.match_history (
@@ -4576,6 +5024,9 @@ BEGIN
 
             IF v_is_winner THEN
                 v_survival_points := GREATEST(v_total - 1, 0);
+            ELSIF v_player.is_alive = true THEN
+                -- Sobrevivente empatado em partida expirada recebe pontos pelos já eliminados
+                v_survival_points := GREATEST(v_eliminated_count, 0);
             ELSE
                 v_survival_points := COALESCE(v_player.elimination_order - 1, 0);
             END IF;
@@ -4959,13 +5410,15 @@ CREATE OR REPLACE FUNCTION public.get_public_leaderboard(
 ) RETURNS JSON AS $$
 DECLARE
     v_safe_limit INTEGER := LEAST(GREATEST(COALESCE(p_limit, 50), 1), 100);
+    v_result JSON;
 BEGIN
     IF auth.uid() IS NULL THEN
         RAISE EXCEPTION 'Usuário não autenticado';
     END IF;
 
-    RETURN COALESCE((
-        SELECT json_agg(row_data)
+    -- Ramificação por tipo permite ao PostgreSQL usar os 4 índices B-tree de user_stats
+    IF p_type = 'wins' THEN
+        SELECT json_agg(row_data ORDER BY row_data.total_wins DESC, row_data.composite_score DESC, row_data.user_id ASC) INTO v_result
         FROM (
             SELECT
                 us.user_id, us.total_matches, us.total_wins, us.total_eliminations,
@@ -4975,17 +5428,54 @@ BEGIN
             FROM public.user_stats us
             JOIN public.user_profiles up ON up.id = us.user_id
             WHERE up.banned_at IS NULL AND us.total_matches > 0
-            ORDER BY
-                CASE p_type
-                    WHEN 'wins' THEN us.total_wins::NUMERIC
-                    WHEN 'eliminations' THEN us.total_eliminations::NUMERIC
-                    WHEN 'survival' THEN us.total_survival_points::NUMERIC
-                    ELSE us.composite_score::NUMERIC
-                END DESC,
-                us.total_wins DESC, us.user_id ASC
+            ORDER BY us.total_wins DESC, us.composite_score DESC, us.user_id ASC
             LIMIT v_safe_limit
-        ) row_data
-    ), '[]'::json);
+        ) row_data;
+    ELSIF p_type = 'eliminations' THEN
+        SELECT json_agg(row_data ORDER BY row_data.total_eliminations DESC, row_data.total_wins DESC, row_data.user_id ASC) INTO v_result
+        FROM (
+            SELECT
+                us.user_id, us.total_matches, us.total_wins, us.total_eliminations,
+                us.total_survival_points, us.favorite_character, us.win_rate,
+                us.composite_score, us.updated_at,
+                json_build_object('display_name', up.display_name, 'avatar_url', up.avatar_url) AS profile
+            FROM public.user_stats us
+            JOIN public.user_profiles up ON up.id = us.user_id
+            WHERE up.banned_at IS NULL AND us.total_matches > 0
+            ORDER BY us.total_eliminations DESC, us.total_wins DESC, us.user_id ASC
+            LIMIT v_safe_limit
+        ) row_data;
+    ELSIF p_type = 'survival' THEN
+        SELECT json_agg(row_data ORDER BY row_data.total_survival_points DESC, row_data.total_wins DESC, row_data.user_id ASC) INTO v_result
+        FROM (
+            SELECT
+                us.user_id, us.total_matches, us.total_wins, us.total_eliminations,
+                us.total_survival_points, us.favorite_character, us.win_rate,
+                us.composite_score, us.updated_at,
+                json_build_object('display_name', up.display_name, 'avatar_url', up.avatar_url) AS profile
+            FROM public.user_stats us
+            JOIN public.user_profiles up ON up.id = us.user_id
+            WHERE up.banned_at IS NULL AND us.total_matches > 0
+            ORDER BY us.total_survival_points DESC, us.total_wins DESC, us.user_id ASC
+            LIMIT v_safe_limit
+        ) row_data;
+    ELSE
+        SELECT json_agg(row_data ORDER BY row_data.composite_score DESC, row_data.total_wins DESC, row_data.user_id ASC) INTO v_result
+        FROM (
+            SELECT
+                us.user_id, us.total_matches, us.total_wins, us.total_eliminations,
+                us.total_survival_points, us.favorite_character, us.win_rate,
+                us.composite_score, us.updated_at,
+                json_build_object('display_name', up.display_name, 'avatar_url', up.avatar_url) AS profile
+            FROM public.user_stats us
+            JOIN public.user_profiles up ON up.id = us.user_id
+            WHERE up.banned_at IS NULL AND us.total_matches > 0
+            ORDER BY us.composite_score DESC, us.total_wins DESC, us.user_id ASC
+            LIMIT v_safe_limit
+        ) row_data;
+    END IF;
+
+    RETURN COALESCE(v_result, '[]'::json);
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER STABLE SET search_path = public, pg_temp;
 
@@ -4995,7 +5485,6 @@ CREATE OR REPLACE FUNCTION public.get_user_rank_position(
 ) RETURNS JSON AS $$
 DECLARE
     v_stats RECORD;
-    v_metric NUMERIC;
     v_higher_count INTEGER;
 BEGIN
     IF auth.uid() IS NULL THEN
@@ -5011,23 +5500,31 @@ BEGIN
         RETURN NULL;
     END IF;
 
-    v_metric := CASE p_type
-        WHEN 'wins' THEN COALESCE(v_stats.total_wins, 0)::NUMERIC
-        WHEN 'eliminations' THEN COALESCE(v_stats.total_eliminations, 0)::NUMERIC
-        WHEN 'survival' THEN COALESCE(v_stats.total_survival_points, 0)::NUMERIC
-        ELSE COALESCE(v_stats.composite_score, 0)::NUMERIC
-    END;
-
-    SELECT COUNT(*)::INTEGER INTO v_higher_count
-    FROM public.user_stats us2
-    JOIN public.user_profiles up2 ON up2.id = us2.user_id
-    WHERE up2.banned_at IS NULL AND us2.total_matches > 0
-      AND CASE p_type
-          WHEN 'wins' THEN COALESCE(us2.total_wins, 0)::NUMERIC
-          WHEN 'eliminations' THEN COALESCE(us2.total_eliminations, 0)::NUMERIC
-          WHEN 'survival' THEN COALESCE(us2.total_survival_points, 0)::NUMERIC
-          ELSE COALESCE(us2.composite_score, 0)::NUMERIC
-      END > v_metric;
+    IF p_type = 'wins' THEN
+        SELECT COUNT(*)::INTEGER INTO v_higher_count
+        FROM public.user_stats us2
+        JOIN public.user_profiles up2 ON up2.id = us2.user_id
+        WHERE up2.banned_at IS NULL AND us2.total_matches > 0
+          AND us2.total_wins > COALESCE(v_stats.total_wins, 0);
+    ELSIF p_type = 'eliminations' THEN
+        SELECT COUNT(*)::INTEGER INTO v_higher_count
+        FROM public.user_stats us2
+        JOIN public.user_profiles up2 ON up2.id = us2.user_id
+        WHERE up2.banned_at IS NULL AND us2.total_matches > 0
+          AND us2.total_eliminations > COALESCE(v_stats.total_eliminations, 0);
+    ELSIF p_type = 'survival' THEN
+        SELECT COUNT(*)::INTEGER INTO v_higher_count
+        FROM public.user_stats us2
+        JOIN public.user_profiles up2 ON up2.id = us2.user_id
+        WHERE up2.banned_at IS NULL AND us2.total_matches > 0
+          AND us2.total_survival_points > COALESCE(v_stats.total_survival_points, 0);
+    ELSE
+        SELECT COUNT(*)::INTEGER INTO v_higher_count
+        FROM public.user_stats us2
+        JOIN public.user_profiles up2 ON up2.id = us2.user_id
+        WHERE up2.banned_at IS NULL AND us2.total_matches > 0
+          AND us2.composite_score > COALESCE(v_stats.composite_score, 0);
+    END IF;
 
     RETURN json_build_object('position', v_higher_count + 1, 'stats', row_to_json(v_stats));
 END;
@@ -5059,7 +5556,8 @@ BEGIN
               'cleanup_inactive_rooms',
               'clean_old_combats',
               'get_system_stats',
-              'get_combat_stats'
+              'get_combat_stats',
+              'calculate_composite_score'
           )
     LOOP
         EXECUTE format(
@@ -5111,6 +5609,7 @@ BEGIN
                   'test_cleanup_system',
                   'debug_room_cleanup',
                   'is_user_admin',
+                  'is_user_banned',
                   'is_user_in_room'
               )
               OR p.proname LIKE 'admin\_%' ESCAPE '\'

@@ -30,14 +30,18 @@ function formatUpdateDate(iso) {
 function renderInlineMarkdown(text) {
   if (!text) return null;
   const parts = String(text).split(INLINE_TOKEN_REGEX);
+  const seen = new Map();
 
-  return parts.map((part, idx) => {
+  return parts.map((part) => {
     if (!part) return null;
+    const count = (seen.get(part) || 0) + 1;
+    seen.set(part, count);
+    const tokenKey = `${part}-${count}`;
 
     if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
       return (
         <code
-          key={idx}
+          key={tokenKey}
           className="px-1 py-0.5 rounded bg-sky-400/15 border border-sky-300/30 text-sky-200 text-[11px] font-mono"
         >
           {part.slice(1, -1)}
@@ -47,7 +51,7 @@ function renderInlineMarkdown(text) {
 
     if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
       return (
-        <strong key={idx} className="text-white font-semibold">
+        <strong key={tokenKey} className="text-white font-semibold">
           {part.slice(2, -2)}
         </strong>
       );
@@ -55,13 +59,13 @@ function renderInlineMarkdown(text) {
 
     if (part.startsWith('*') && part.endsWith('*') && part.length > 2) {
       return (
-        <em key={idx} className="text-sky-200/95 not-italic font-medium">
+        <em key={tokenKey} className="text-sky-200/95 not-italic font-medium">
           {part.slice(1, -1)}
         </em>
       );
     }
 
-    return <React.Fragment key={idx}>{part}</React.Fragment>;
+    return <React.Fragment key={tokenKey}>{part}</React.Fragment>;
   });
 }
 
@@ -74,10 +78,17 @@ function parseCommitBodyBlocks(body) {
   const lines = String(body).replace(/\r\n/g, '\n').split('\n');
   const blocks = [];
   let currentList = null;
+  let nextBlockId = 0;
+  let nextItemId = 0;
+
+  const createBlockId = (type) => {
+    nextBlockId += 1;
+    return `${type}-${nextBlockId}`;
+  };
 
   const flushList = () => {
     if (currentList && currentList.length > 0) {
-      blocks.push({ type: 'list', items: currentList });
+      blocks.push({ id: createBlockId('list'), type: 'list', items: currentList });
     }
     currentList = null;
   };
@@ -93,7 +104,7 @@ function parseCommitBodyBlocks(body) {
     if (/^-{3,}$|^_{3,}$|^\*{3,}$/.test(trimmed)) {
       flushList();
       if (blocks.length > 0 && blocks[blocks.length - 1].type !== 'divider') {
-        blocks.push({ type: 'divider' });
+        blocks.push({ id: createBlockId('divider'), type: 'divider' });
       }
       continue;
     }
@@ -101,7 +112,8 @@ function parseCommitBodyBlocks(body) {
     const bulletMatch = trimmed.match(/^(?:\*|-)\s+(.+)$/);
     if (bulletMatch) {
       if (!currentList) currentList = [];
-      currentList.push(bulletMatch[1].trim());
+      nextItemId += 1;
+      currentList.push({ id: `item-${nextItemId}`, text: bulletMatch[1].trim() });
       continue;
     }
 
@@ -109,7 +121,7 @@ function parseCommitBodyBlocks(body) {
 
     const headingMatch = trimmed.match(/^#{1,4}\s+(.+)$/);
     if (headingMatch) {
-      blocks.push({ type: 'heading', text: headingMatch[1].trim() });
+      blocks.push({ id: createBlockId('heading'), type: 'heading', text: headingMatch[1].trim() });
       continue;
     }
 
@@ -122,9 +134,9 @@ function parseCommitBodyBlocks(body) {
       (blocks.length === 0 || prevBlock?.type === 'divider');
 
     if (isShortHeader) {
-      blocks.push({ type: 'heading', text: trimmed });
+      blocks.push({ id: createBlockId('heading'), type: 'heading', text: trimmed });
     } else {
-      blocks.push({ type: 'paragraph', text: trimmed });
+      blocks.push({ id: createBlockId('paragraph'), type: 'paragraph', text: trimmed });
     }
   }
 
@@ -165,6 +177,14 @@ const UpdateNotesBar = () => {
     if (!force && clientCache.updates && Date.now() - clientCache.timestamp < CLIENT_CACHE_TTL_MS) {
       setUpdates(clientCache.updates);
       setSelectedVersion((prev) => prev || clientCache.updates[0]?.version || null);
+      const cachedLatest = clientCache.updates[0]?.version;
+      if (cachedLatest) {
+        try {
+          setHasUnread(localStorage.getItem(LAST_SEEN_VERSION_KEY) !== cachedLatest);
+        } catch {
+          setHasUnread(false);
+        }
+      }
       setLoading(false);
       return;
     }
@@ -210,18 +230,16 @@ const UpdateNotesBar = () => {
   const latestVersion = updates[0]?.version || null;
 
   const handleToggle = () => {
-    setOpen((prev) => {
-      const next = !prev;
-      if (next && latestVersion) {
-        setHasUnread(false);
-        try {
-          localStorage.setItem(LAST_SEEN_VERSION_KEY, latestVersion);
-        } catch {
-          /* ignora erro de storage */
-        }
+    const next = !open;
+    setOpen(next);
+    if (next && latestVersion) {
+      setHasUnread(false);
+      try {
+        localStorage.setItem(LAST_SEEN_VERSION_KEY, latestVersion);
+      } catch {
+        /* ignora erro de storage */
       }
-      return next;
-    });
+    }
   };
 
   const activeUpdate = useMemo(
@@ -241,7 +259,7 @@ const UpdateNotesBar = () => {
         type="button"
         onClick={handleToggle}
         aria-expanded={open}
-        aria-haspopup="region"
+        aria-haspopup="dialog"
         title="Ver notas de atualizações do jogo"
         className={`kod-btn kod-btn-sm flex items-center gap-2 transition-colors ${
           open
@@ -257,10 +275,13 @@ const UpdateNotesBar = () => {
           Atualizações
         </span>
         {hasUnread && !open && (
-          <span
-            className="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] animate-pulse"
-            aria-label="Nova atualização disponível"
-          />
+          <>
+            <span
+              aria-hidden="true"
+              className="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] animate-pulse"
+            />
+            <span className="sr-only">Nova atualização disponível</span>
+          </>
         )}
         <small aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`}>
           ▾
@@ -362,6 +383,11 @@ const UpdateNotesBar = () => {
                     <span className="kod-badge bg-sky-400/20 border border-sky-300/60 text-sky-200 font-bold">
                       v{activeUpdate.version}
                     </span>
+                    {activeUpdate.date && (
+                      <time dateTime={activeUpdate.date} className="text-[11px] text-kod-muted">
+                        {formatUpdateDate(activeUpdate.date)}
+                      </time>
+                    )}
                   </div>
                   <h3 className="text-sm sm:text-base font-bold text-white m-0 leading-snug">
                     {activeUpdate.title}
@@ -374,30 +400,30 @@ const UpdateNotesBar = () => {
                   </p>
                 ) : (
                   <div className="space-y-2.5 text-xs leading-relaxed text-kod-main">
-                    {parsedBlocks.map((block, idx) => {
+                    {parsedBlocks.map((block) => {
                       if (block.type === 'divider') {
-                        return <hr key={idx} className="border-kod-border/70 my-2.5" />;
+                        return <hr key={block.id} className="border-kod-border/70 my-2.5" />;
                       }
                       if (block.type === 'heading') {
                         return (
-                          <h4 key={idx} className="text-xs sm:text-sm font-bold text-sky-300 m-0 pt-1">
+                          <h4 key={block.id} className="text-xs sm:text-sm font-bold text-sky-300 m-0 pt-1">
                             {renderInlineMarkdown(block.text)}
                           </h4>
                         );
                       }
                       if (block.type === 'list') {
                         return (
-                          <ul key={idx} className="list-disc pl-4 m-0 space-y-1.5 text-kod-main/95">
-                            {block.items.map((itemText, itemIdx) => (
-                              <li key={itemIdx} className="leading-relaxed">
-                                {renderInlineMarkdown(itemText)}
+                          <ul key={block.id} className="list-disc pl-4 m-0 space-y-1.5 text-kod-main/95">
+                            {block.items.map((item) => (
+                              <li key={item.id} className="leading-relaxed">
+                                {renderInlineMarkdown(item.text)}
                               </li>
                             ))}
                           </ul>
                         );
                       }
                       return (
-                        <p key={idx} className="m-0 text-kod-muted">
+                        <p key={block.id} className="m-0 text-kod-muted">
                           {renderInlineMarkdown(block.text)}
                         </p>
                       );

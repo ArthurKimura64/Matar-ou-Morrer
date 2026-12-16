@@ -1,10 +1,9 @@
-import React, { useState, useMemo, useCallback } from 'react';
-import { Utils } from '../../utils/cardFormatter';
-import { sanitizeHtml } from '../../utils/sanitize';
-import { getCategoryStyle } from '../../utils/categoryStyles';
+import { useCallback, useMemo, useState } from 'react';
 import BaseModal from '../../components/BaseModal';
-import { evaluateAbilityUsage } from '../../rules';
-import { AbilityUseButton } from './AbilityUseButton';
+import { Utils } from '../../utils/cardFormatter';
+import { getCategoryStyle } from '../../utils/categoryStyles';
+import { sanitizeHtml } from '../../utils/sanitize';
+import SheetItemCard from './SheetItemCard';
 
 const CATEGORY_SOURCE_MAP = {
   attacks: { listKey: 'AttackDefinitions', prefix: 'Attack.' },
@@ -34,6 +33,8 @@ const CopycatSection = ({
   unlockedItems = new Set(),
   onUnlockItem,
   onLockItems,
+  onQuickAttack = null,
+  onlyAvailable = false,
   timingContext = null,
   slotClassName = 'kod-sheet-card-slot'
 }) => {
@@ -169,6 +170,7 @@ const CopycatSection = ({
 
         seen.add(uniqueKey);
         list.push({
+          candidateKey: uniqueKey,
           item,
           isCurrentlyOnTable: true,
           sourceLabel: `${p.name}${p.character_name ? ` (${p.character_name})` : ''}`
@@ -184,7 +186,7 @@ const CopycatSection = ({
     return Array.from(categoryDefinitionsMap.values()).map((item) => {
       const owner = itemOwnerActorMap.get(item.ID);
       const ownerName = owner ? localization[`Character.Name.${owner.ID}`] || owner.ID : '';
-      return { item, isCurrentlyOnTable: false, sourceLabel: ownerName };
+      return { candidateKey: item.ID, item, isCurrentlyOnTable: false, sourceLabel: ownerName };
     });
   }, [isSoloMode, categoryDefinitionsMap, itemOwnerActorMap, localization]);
 
@@ -218,21 +220,40 @@ const CopycatSection = ({
     });
   }, [candidateItems, searchQuery, getItemTitle]);
 
+  const isPassiveSpecial = section.type === 'passiveSpecial';
+
+  const visibleSlots = useMemo(() => {
+    if (!onlyAvailable) return slots;
+    return slots.filter(({ item: copiedItem }) => {
+      if (!copiedItem) return true;
+      const isLockedSlot = isPassiveSpecial && !unlockedItems.has(copiedItem.ID);
+      const isUsedSlot = !isPassiveSpecial && usedItems.has(copiedItem.ID);
+      return !isLockedSlot && !isUsedSlot;
+    });
+  }, [slots, onlyAvailable, isPassiveSpecial, unlockedItems, usedItems]);
+
   if (!totalSlots || totalSlots <= 0) return null;
 
-  const isPassiveSpecial = section.type === 'passiveSpecial';
+  const hiddenCount = slots.length - visibleSlots.length;
 
   return (
     <section className="mb-6" aria-label={section.title}>
-      <h4 className={`text-base font-bold text-center mb-2.5 ${catStyle.text}`}>{section.title}:</h4>
+      <h4 className={`text-base font-bold text-center mb-2.5 ${catStyle.text}`}>
+        {section.title}:
+        {hiddenCount > 0 && (
+          <span className="ml-2 text-xs font-normal text-kod-muted">
+            ({hiddenCount} {hiddenCount === 1 ? 'oculta' : 'ocultas'})
+          </span>
+        )}
+      </h4>
 
       <div className="kod-cards-flex mb-3">
-        {slots.map(({ index, slotKey, item: copiedItem }) => {
+        {visibleSlots.map(({ index, slotKey, item: copiedItem }) => {
           if (!copiedItem) {
             return (
               <article
                 key={slotKey}
-                className={`kod-card ${slotClassName} border-2 border-dashed ${catStyle.border} min-h-[140px] flex flex-col items-center justify-center text-center p-4`}
+                className={`kod-card ${slotClassName} border-2 border-dashed ${catStyle.border} min-h-35 flex flex-col items-center justify-center text-center p-4`}
               >
                 <small className="text-xs text-kod-muted mb-2">
                   {localization['UI.Copycat.EmptySlot'] || `${localization['UI.Copycat.Slot'] || 'Slot'} ${index + 1}`}
@@ -253,114 +274,50 @@ const CopycatSection = ({
           const isUsed = usedItems.has(copiedItem.ID);
           const isUnlocked = unlockedItems.has(copiedItem.ID);
           const isExposed = exposedCards.has(copiedItem.ID);
-          const usageEval = evaluateAbilityUsage({
-            item: copiedItem,
-            localization,
-            isSoloMode: Boolean(timingContext?.isSoloMode ?? isSoloMode),
-            matchStatus: timingContext?.matchStatus || null,
-            isInMatch: Boolean(timingContext?.isInMatch),
-            isMyTurn: Boolean(timingContext?.isMyTurn),
-            combatSnapshot: timingContext?.combatSnapshot
-          });
-
-          const isDimmedLocked = isPassiveSpecial && !isUnlocked;
-          const isDimmedUsed = !isDimmedLocked && isUsed;
 
           return (
-            <article
+            <SheetItemCard
               key={slotKey}
-              className={`kod-card ${slotClassName} relative flex flex-col overflow-hidden ${
-                isDimmedLocked
-                  ? 'border border-kod-border opacity-50 grayscale-[70%] bg-kod-input'
-                  : isDimmedUsed
-                  ? 'border border-dashed border-kod-border opacity-65 grayscale-[45%] bg-kod-input shadow-none'
-                  : `border-2 ${catStyle.border} ${isExposed ? 'kod-card-exposed' : ''}`
-              }`}
-              style={{ '--card-color-rgb': catStyle.rgb }}
-            >
-              {typeof onToggleCardExposure === 'function' && (
-                <button
-                  type="button"
-                  className={`kod-btn absolute top-1.5 right-1.5 z-10 w-6 h-6 p-0 text-xs ${
-                    isExposed ? 'kod-btn-success' : 'kod-btn-secondary'
-                  }`}
-                  onClick={() => onToggleCardExposure(copiedItem.ID)}
-                  title={
-                    isExposed
-                      ? localization['UI.CharacterSheet.HideFromTable'] || 'Ocultar da mesa'
-                      : localization['UI.CharacterSheet.ExposeOnTable'] || 'Expor na mesa'
-                  }
-                >
-                  👁️
-                </button>
-              )}
-
-              <div className="kod-sheet-card-body flex-1 flex flex-col justify-between pt-7">
-                <div>
-                  <h5 className={`font-bold pb-1.5 mb-2 border-b border-kod-border pr-6 text-sm ${catStyle.text}`}>
-                    {title}
-                  </h5>
-                  <div className="mb-3 break-words" dangerouslySetInnerHTML={{ __html: sanitizeHtml(desc) }} />
+              item={copiedItem}
+              section={section}
+              actor={actor}
+              currentMode={currentMode}
+              localization={localization}
+              isUsed={isUsed}
+              isUnlocked={isUnlocked}
+              isExposed={isExposed}
+              isCopycatCopied={true}
+              customTitle={title}
+              customDescription={desc}
+              slotClassName={slotClassName}
+              onToggleExposure={onToggleCardExposure}
+              onUnlockItem={onUnlockItem}
+              onUseItem={onUseItem}
+              onQuickAttack={onQuickAttack}
+              timingContext={timingContext || { isSoloMode }}
+              extraActions={
+                <div className="flex gap-1 ml-auto">
+                  <button
+                    type="button"
+                    className="kod-btn kod-btn-secondary py-0.5 px-2 text-xs"
+                    onClick={() => openSlotModal(slotKey)}
+                    title={localization['UI.Copycat.SwapCard'] || 'Trocar carta copiada'}
+                    aria-label={`Trocar carta copiada (${title})`}
+                  >
+                    🔄
+                  </button>
+                  <button
+                    type="button"
+                    className="kod-btn kod-btn-outline border-kod-danger text-kod-danger hover:bg-kod-danger/15 py-0.5 px-2 text-xs"
+                    onClick={() => handleClearSlot(slotKey)}
+                    title={localization['UI.Copycat.ClearSlot'] || 'Remover cópia deste slot'}
+                    aria-label={`Remover carta copiada (${title})`}
+                  >
+                    ✕
+                  </button>
                 </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-kod-border">
-                  <div className="flex flex-wrap gap-1.5">
-                    {isPassiveSpecial && typeof onUnlockItem === 'function' && (
-                      <button
-                        type="button"
-                        className={`kod-btn kod-btn-sm ${catStyle.btnOutline}`}
-                        onClick={() => onUnlockItem(copiedItem.ID)}
-                        disabled={isUnlocked}
-                      >
-                        {isUnlocked
-                          ? localization['UI.CharacterSheet.Unlocked'] || 'Desbloqueado'
-                          : localization['UI.CharacterSheet.Unlock'] || 'Desbloquear'}
-                      </button>
-                    )}
-
-                    {section.useButton &&
-                      !isPassiveSpecial &&
-                      typeof onUseItem === 'function' &&
-                      (isUsed ? (
-                        <button
-                          type="button"
-                          className="kod-btn kod-btn-sm kod-btn-secondary"
-                          onClick={() => onUseItem(copiedItem.ID)}
-                          title="Clique novamente para desfazer o uso"
-                        >
-                          {localization['UI.CharacterSheet.Used'] || 'Usado'} ↩
-                        </button>
-                      ) : (
-                        <AbilityUseButton
-                          usageEval={usageEval}
-                          color={section.color}
-                          useLabel={localization['UI.CharacterSheet.Use'] || 'Usar'}
-                          onUse={({ forced }) => onUseItem(copiedItem.ID, { forced })}
-                        />
-                      ))}
-                  </div>
-
-                  <div className="flex gap-1 ml-auto">
-                    <button
-                      type="button"
-                      className="kod-btn kod-btn-secondary py-0.5 px-2 text-xs"
-                      onClick={() => openSlotModal(slotKey)}
-                      title={localization['UI.Copycat.SwapCard'] || 'Trocar carta copiada'}
-                    >
-                      🔄
-                    </button>
-                    <button
-                      type="button"
-                      className="kod-btn kod-btn-outline border-kod-danger text-kod-danger hover:bg-kod-danger/15 py-0.5 px-2 text-xs"
-                      onClick={() => handleClearSlot(slotKey)}
-                      title={localization['UI.Copycat.ClearSlot'] || 'Remover cópia deste slot'}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </article>
+              }
+            />
           );
         })}
       </div>
@@ -405,7 +362,7 @@ const CopycatSection = ({
             </small>
             <input
               type="text"
-              className="kod-input py-1.5 text-xs max-w-[260px]"
+              className="kod-input py-1.5 text-xs max-w-65"
               placeholder={localization['UI.Common.Search'] || 'Buscar carta ou jogador...'}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -422,22 +379,19 @@ const CopycatSection = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-              {filteredCandidates.map(({ item, sourceLabel, isCurrentlyOnTable }, idx) => {
+              {filteredCandidates.map(({ candidateKey, item, sourceLabel, isCurrentlyOnTable }) => {
                 const isAlreadyCopied = alreadyCopiedIds.has(item.ID);
+                const candidateTitle = getItemTitle(item);
                 return (
-                  <article key={`${item.ID}_${idx}`}>
-                    <button
-                      type="button"
-                      disabled={isAlreadyCopied}
-                      onClick={() => !isAlreadyCopied && handleSelectCandidate(item)}
-                      className={`kod-card w-full h-full text-left p-3 border-2 ${catStyle.border} ${
-                        isAlreadyCopied
-                          ? 'opacity-50 cursor-not-allowed'
-                          : 'hover:bg-kod-card-hover transition-colors'
-                      }`}
-                    >
-                      <span className="flex items-start justify-between gap-2 mb-1.5">
-                        <strong className={`text-xs font-bold ${catStyle.text}`}>{getItemTitle(item)}</strong>
+                  <article
+                    key={candidateKey}
+                    className={`kod-card flex flex-col justify-between p-3 border-2 ${catStyle.border} ${
+                      isAlreadyCopied ? 'opacity-50' : ''
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2 mb-1.5">
+                        <strong className={`text-xs font-bold ${catStyle.text}`}>{candidateTitle}</strong>
                         <span className="flex items-center gap-1 shrink-0">
                           {!isSoloMode && isCurrentlyOnTable && (
                             <span
@@ -451,18 +405,25 @@ const CopycatSection = ({
                             <span className="kod-badge bg-kod-sec text-kod-main text-[10px]">{sourceLabel}</span>
                           )}
                         </span>
-                      </span>
-                      <span
-                        className="block text-xs text-kod-main leading-snug"
+                      </div>
+                      <div
+                        className="text-xs text-kod-main leading-snug mb-2.5"
                         dangerouslySetInnerHTML={{
                           __html: sanitizeHtml(getItemDescription(item))
                         }}
                       />
-                      {isAlreadyCopied && (
-                        <span className="block text-[11px] font-bold text-kod-warning mt-1.5">
-                          ✓ {localization['UI.Copycat.AlreadyCopied'] || 'Já copiada em outro slot'}
-                        </span>
-                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={isAlreadyCopied}
+                      onClick={() => !isAlreadyCopied && handleSelectCandidate(item)}
+                      className={`kod-btn kod-btn-sm w-full ${
+                        isAlreadyCopied ? 'kod-btn-secondary cursor-not-allowed' : catStyle.btnOutline
+                      }`}
+                    >
+                      {isAlreadyCopied
+                        ? `✓ ${localization['UI.Copycat.AlreadyCopied'] || 'Já copiada em outro slot'}`
+                        : `➕ ${localization['UI.Copycat.CopyCard'] || 'Copiar Carta'}`}
                     </button>
                   </article>
                 );

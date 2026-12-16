@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import SidebarDrawerShell from './SidebarDrawerShell';
 
 const FILTER_OPTIONS = [
@@ -107,7 +107,7 @@ const RoomActivitySidebar = ({
             return (
               <div
                 key={entry.id}
-                className={`rounded-lg bg-white/[0.04] border border-white/10 border-l-[3px] px-2.5 py-2 text-xs ${borderClass}`}
+                className={`rounded-lg bg-white/4 border border-white/10 border-l-[3px] px-2.5 py-2 text-xs ${borderClass}`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="font-semibold text-kod-main leading-snug">

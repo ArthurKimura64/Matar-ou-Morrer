@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import authService from '../../services/authService';
 import BaseModal from '../../components/BaseModal';
 import { validatePlayerName } from '../../utils/validation';
@@ -15,7 +15,7 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
   const [loading, setLoading] = useState(false);
   const [registrationOpen, setRegistrationOpen] = useState(true);
 
-  const resetForm = () => {
+  const resetForm = useCallback(() => {
     setEmail('');
     setPassword('');
     setNewPassword('');
@@ -23,15 +23,23 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
     setDisplayName('');
     setError('');
     setSuccess('');
-  };
+  }, []);
 
   useEffect(() => {
-    if (show) {
-      setMode(initialMode || 'login');
-      resetForm();
-      authService.isRegistrationOpen().then((open) => setRegistrationOpen(open));
-    }
-  }, [show, initialMode]);
+    if (!show) return undefined;
+    let active = true;
+    setMode(initialMode || 'login');
+    resetForm();
+    authService
+      .isRegistrationOpen()
+      .then((open) => {
+        if (active) setRegistrationOpen(open);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [show, initialMode, resetForm]);
 
   const handleEmailAuth = async (e) => {
     e.preventDefault();
@@ -89,6 +97,21 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
       } else {
         const data = await authService.signInWithEmail(email, password);
         if (data.user) {
+          const banStatus = await authService.checkBanStatus(data.user.id);
+          if (banStatus === null) {
+            await authService.signOut();
+            setError('Não foi possível verificar o status da conta. Tente novamente.');
+            setLoading(false);
+            return;
+          }
+          if (banStatus.banned) {
+            await authService.signOut();
+            setError(
+              banStatus.reason ? `Sua conta foi banida: ${banStatus.reason}` : 'Sua conta foi banida.'
+            );
+            setLoading(false);
+            return;
+          }
           onAuthSuccess(data.user);
           onClose();
         }
@@ -149,6 +172,7 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
             <input
               id="auth-display-name"
               type="text"
+              autoComplete="name"
               className="kod-input"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
@@ -167,6 +191,7 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
             <input
               id="auth-email"
               type="email"
+              autoComplete="email"
               className="kod-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -184,6 +209,7 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
             <input
               id="auth-password"
               type="password"
+              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
               className="kod-input"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -207,6 +233,7 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
               <input
                 id="auth-new-password"
                 type="password"
+                autoComplete="new-password"
                 className="kod-input"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -222,6 +249,7 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
               <input
                 id="auth-confirm-password"
                 type="password"
+                autoComplete="new-password"
                 className="kod-input"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
@@ -236,7 +264,7 @@ const AuthModal = ({ show, onClose, onAuthSuccess, initialMode, localization }) 
         <button type="submit" className="kod-btn kod-btn-primary w-full py-2.5" disabled={loading}>
           {loading ? (
             <>
-              <span className="kod-spinner w-4 h-4" role="status" aria-hidden="true" />
+              <span className="kod-spinner w-4 h-4" aria-hidden="true" />
               <span>{localization?.['UI.Auth.Processing'] || 'Processando...'}</span>
             </>
           ) : mode === 'login' ? (

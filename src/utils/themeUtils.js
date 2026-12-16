@@ -9,7 +9,7 @@ import {
   DENSITY_STYLES,
   FONT_FAMILIES,
   CARD_PALETTES
-} from "../config/themes"
+} from '../config/themes.js';
 
 const STORAGE_ACTIVE_THEME_KEY = "kod_active_theme"
 const STORAGE_ACTIVE_PREFS_KEY = "kod_theme_prefs"

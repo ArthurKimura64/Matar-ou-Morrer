@@ -1,4 +1,3 @@
-import React from 'react';
 import Counter from '../../components/Counter';
 import SquaresCounter from '../../components/SquaresCounter';
 
@@ -19,8 +18,8 @@ const AdditionalCounters = ({ additionalCounters, onCounterChange, localization 
     if (!counter) return;
 
     const min = counter.min ?? 0;
-    const max = counter.max ?? newValue;
-    const validValue = Math.max(min, Math.min(newValue, max));
+    const hasMax = counter.max !== null && counter.max !== undefined;
+    const validValue = hasMax ? Math.max(min, Math.min(newValue, counter.max)) : Math.max(min, newValue);
 
     onCounterChange({
       ...additionalCounters,
@@ -43,7 +42,10 @@ const AdditionalCounters = ({ additionalCounters, onCounterChange, localization 
       <div className="flex flex-wrap justify-center items-start gap-3 text-center">
         {numericEntries.map(([key, counterData]) => {
           const title = `${counterData.icon || '📊'} ${counterData.label || key}`;
-          const isClassic = key === 'vida' || key === 'mortes' || counterData.type === 'classic';
+          const hasFiniteMax =
+            counterData.max !== null && counterData.max !== undefined && Number.isFinite(Number(counterData.max));
+          const isClassic =
+            key === 'vida' || key === 'mortes' || counterData.type === 'classic' || !hasFiniteMax;
 
           if (isClassic) {
             return (
@@ -51,9 +53,9 @@ const AdditionalCounters = ({ additionalCounters, onCounterChange, localization 
                 key={key}
                 id={key}
                 title={title}
-                value={counterData.current || 0}
-                min={counterData.min || 0}
-                max={counterData.max || 10}
+                value={counterData.current ?? 0}
+                min={counterData.min ?? 0}
+                max={hasFiniteMax ? Number(counterData.max) : null}
                 onChange={(value) => handleCounterChange(key, value)}
               />
             );
@@ -64,9 +66,9 @@ const AdditionalCounters = ({ additionalCounters, onCounterChange, localization 
               key={key}
               id={key}
               title={title}
-              value={counterData.current || 0}
-              min={counterData.min || 0}
-              max={counterData.max || 10}
+              value={counterData.current ?? 0}
+              min={counterData.min ?? 0}
+              max={Number(counterData.max)}
               displayMode="accumulated"
               onChange={(newVal) => handleCounterChange(key, newVal)}
               localization={localization}

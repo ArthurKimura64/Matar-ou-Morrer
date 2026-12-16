@@ -12,27 +12,27 @@
 
 export const TIMING_META = {
   P: {
-    code: "P",
-    label: "Seu turno (fora de combate)",
-    shortLabel: "P",
-    badgeClass: "bg-success",
-    hint: "Usável no seu turno e fora de combate"
+    code: 'P',
+    label: 'Seu turno (fora de combate)',
+    shortLabel: 'P',
+    badgeClass: 'bg-kod-success text-white',
+    hint: 'Usável no seu turno e fora de combate'
   },
   A: {
-    code: "A",
-    label: "Antes do inimigo rolar",
-    shortLabel: "A",
-    badgeClass: "bg-warning text-dark",
-    hint: "Usável em combate antes do inimigo jogar os dados"
+    code: 'A',
+    label: 'Antes do inimigo rolar',
+    shortLabel: 'A',
+    badgeClass: 'bg-kod-warning text-zinc-950',
+    hint: 'Usável em combate antes do inimigo jogar os dados'
   },
   D: {
-    code: "D",
-    label: "Depois do inimigo rolar",
-    shortLabel: "D",
-    badgeClass: "bg-info text-dark",
-    hint: "Usável em combate depois do inimigo jogar os dados"
+    code: 'D',
+    label: 'Depois do inimigo rolar',
+    shortLabel: 'D',
+    badgeClass: 'bg-kod-info text-white',
+    hint: 'Usável em combate depois do inimigo jogar os dados'
   }
-}
+};
 
 export const EMPTY_COMBAT_SNAPSHOT = Object.freeze({
   hasActiveCombat: false,
@@ -48,7 +48,7 @@ const TIMING_ORDER = ["P", "A", "D"]
 const EXPLICIT_TIMING_FIELDS = ["Timing", "timing", "Trigger", "trigger", "Triggers", "triggers", "Activation", "activation", "UseWhen", "Phase"]
 
 // Captura grupos explícitos em maiúsculo como (P), (A), (D), (A/D), (P/A/D), [P], (A ou D)
-const TIMING_GROUP_REGEX = /[\(\[]\s*([PAD](?:\s*(?:\/|,|\||ou|e)\s*[PAD])*)\s*[\)\]]/g
+const TIMING_GROUP_REGEX = /[([]\s*([PAD](?:\s*(?:\/|,|\||ou|e)\s*[PAD])*)\s*[)\]]/g
 
 function stripHtml(text = "") {
   return String(text).replace(/<[^>]*>/g, " ")
@@ -90,7 +90,7 @@ export function extractAbilityTimings({ item, localization = {} }) {
         if (VALID_TIMING_SET.has(code)) found.add(code)
       })
     } else if (typeof rawVal === "string") {
-      const tokens = rawVal.toUpperCase().split(/[\s\/,|]+/)
+      const tokens = rawVal.toUpperCase().split(/[\s/,|]+/)
       tokens.forEach((code) => {
         if (VALID_TIMING_SET.has(code)) found.add(code)
       })

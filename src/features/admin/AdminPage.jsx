@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import authService from '../../services/authService';
 import { useToast } from '../../hooks/useToast';
 import ConfirmModal from '../../components/ConfirmModal';
@@ -35,10 +35,20 @@ const AdminPage = ({ user, gameData, localization = {}, onBack }) => {
         }
         return;
       }
-      const isAdmin = await authService.checkIsAdmin();
-      if (isMounted) {
-        setAuthorized(Boolean(isAdmin));
-        setChecking(false);
+      try {
+        const isAdmin = await authService.checkIsAdmin();
+        if (isMounted) {
+          setAuthorized(Boolean(isAdmin));
+        }
+      } catch (err) {
+        console.error('Erro ao verificar permissão de administrador:', err);
+        if (isMounted) {
+          setAuthorized(false);
+        }
+      } finally {
+        if (isMounted) {
+          setChecking(false);
+        }
       }
     };
     verify();
@@ -65,8 +75,10 @@ const AdminPage = ({ user, gameData, localization = {}, onBack }) => {
   if (checking) {
     return (
       <section className="max-w-5xl mx-auto py-16 text-center" aria-label="Verificando permissões">
-        <span className="kod-spinner w-7 h-7 text-kod-warning" role="status" aria-hidden="true" />
-        <p className="text-sm text-kod-main mt-3">Verificando permissões de administrador...</p>
+        <div role="status" aria-live="polite">
+          <span className="kod-spinner w-7 h-7 text-kod-warning" aria-hidden="true" />
+          <p className="text-sm text-kod-main mt-3">Verificando permissões de administrador...</p>
+        </div>
       </section>
     );
   }

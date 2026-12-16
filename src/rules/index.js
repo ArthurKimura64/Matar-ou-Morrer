@@ -4,7 +4,7 @@ export {
   extractAbilityTimings,
   deriveCombatTimingSnapshot,
   evaluateAbilityUsage
-} from "./abilityTiming"
+} from './abilityTiming.js';
 export {
   SUPPORTED_DICE,
   MAX_DICE_COUNT,
@@ -13,6 +13,6 @@ export {
   rollDice,
   parseDiceExpression,
   createRoomActivityEntry
-} from "./diceRoller"
+} from './diceRoller.js';
 
-export { getTurnState, canAdvanceTurn } from "./turnHelpers"
+export { getTurnState, canAdvanceTurn } from './turnHelpers.js';

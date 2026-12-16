@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import BaseModal from '../../components/BaseModal';
 import CharacteristicCard from './CharacteristicCard';
 import { sanitizeHtml } from '../../utils/sanitize';
@@ -162,7 +162,7 @@ const CharacterSelection = ({
     const diffTooltip = `${localization['Difficulty.Label'] || 'Dificuldade'}: ${diffLabel}`;
 
     return (
-      <div key={actor.ID} className="inline-flex m-1.5" role="group" aria-label={characterName}>
+      <fieldset key={actor.ID} className="inline-flex m-1.5 border-0 p-0 min-w-0" aria-label={characterName}>
         <button
           type="button"
           className={`kod-btn text-sm rounded-r-none border-r-0 ${
@@ -193,7 +193,7 @@ const CharacterSelection = ({
         >
           <span aria-hidden="true">👁️</span>
         </button>
-      </div>
+      </fieldset>
     );
   };
 
@@ -219,7 +219,7 @@ const CharacterSelection = ({
   return (
     <section aria-label="Seleção de personagem">
       <header className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-2 flex-1 max-w-[300px]">
+        <div className="flex items-center gap-2 flex-1 max-w-75">
           <label htmlFor="character-search-input" className="sr-only">
             Buscar personagem
           </label>
@@ -271,7 +271,7 @@ const CharacterSelection = ({
             title={localization['UI.CharacterSelection.SortOptions'] || 'Ordenação'}
           >
             {SORT_OPTIONS.map((opt, i) => (
-              <option key={i} value={i}>
+              <option key={opt.labelKey} value={i}>
                 {localization[opt.labelKey] || opt.fallback}
               </option>
             ))}
@@ -279,9 +279,8 @@ const CharacterSelection = ({
         </div>
       </header>
 
-      <div
-        className="flex flex-wrap items-center justify-center gap-2 mb-4"
-        role="group"
+      <fieldset
+        className="flex flex-wrap items-center justify-center gap-2 mb-4 border-0 p-0 m-0"
         aria-label="Filtrar por dificuldade"
       >
         {[1, 2, 3].map((level) => {
@@ -302,7 +301,7 @@ const CharacterSelection = ({
             >
               <span
                 aria-hidden="true"
-                className="inline-block w-2 h-2 rounded-[2px]"
+                className="inline-block w-2 h-2 rounded-xs"
                 style={{ backgroundColor: DIFFICULTY_COLORS[level] }}
               />
               <span>{label}</span>
@@ -323,7 +322,7 @@ const CharacterSelection = ({
             Limpar filtros
           </button>
         )}
-      </div>
+      </fieldset>
 
       <div id="characterSelection">
         {sortedActors.length === 0 ? (

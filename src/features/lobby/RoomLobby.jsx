@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 const RoomLobby = ({
   onCreateRoom,
@@ -7,7 +7,8 @@ const RoomLobby = ({
   onGoSolo,
   localization = {},
   defaultPlayerName = '',
-  initialRoomCode = ''
+  initialRoomCode = '',
+  isSubmitting = false
 }) => {
   const [roomName, setRoomName] = useState('');
   const [masterName, setMasterName] = useState(defaultPlayerName);
@@ -30,6 +31,7 @@ const RoomLobby = ({
 
   const handleCreateRoom = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (roomName.trim() && masterName.trim()) {
       await onCreateRoom(roomName.trim(), masterName.trim());
     }
@@ -37,6 +39,7 @@ const RoomLobby = ({
 
   const handleJoinRoom = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setJoinError('');
     if (roomId.trim().length === 6 && playerName.trim()) {
       await onJoinRoom(roomId.trim(), playerName.trim());
@@ -89,8 +92,8 @@ const RoomLobby = ({
               required
             />
           </div>
-          <button type="submit" className="kod-btn kod-btn-primary w-full font-bold">
-            {localization['UI.Lobby.CreateSala'] || 'Criar Sala'}
+          <button type="submit" className="kod-btn kod-btn-primary w-full font-bold" disabled={isSubmitting}>
+            {isSubmitting ? 'Criando sala...' : localization['UI.Lobby.CreateSala'] || 'Criar Sala'}
           </button>
         </form>
       </div>
@@ -165,8 +168,8 @@ const RoomLobby = ({
               required
             />
           </div>
-          <button type="submit" className="kod-btn kod-btn-success w-full font-bold">
-            {localization['UI.Lobby.Join'] || 'Entrar'}
+          <button type="submit" className="kod-btn kod-btn-success w-full font-bold" disabled={isSubmitting}>
+            {isSubmitting ? 'Entrando...' : localization['UI.Lobby.Join'] || 'Entrar'}
           </button>
         </form>
       </div>
@@ -177,8 +180,11 @@ const RoomLobby = ({
     <section className="max-w-4xl mx-auto py-4 pb-10">
       <header className="text-center mb-6">
         <img
-          src="/KillOrDieLogo.png"
+          src="/KillOrDieLogo.webp"
           alt={localization['Begin.Title'] || 'Matar ou Morrer'}
+          width={760}
+          height={264}
+          decoding="async"
           className="mx-auto block rounded-xl my-2 max-h-[clamp(90px,18vh,150px)] w-auto"
         />
         <button type="button" className="kod-btn kod-btn-sm kod-btn-outline mb-3" onClick={onBack}>

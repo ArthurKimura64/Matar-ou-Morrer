@@ -1,8 +1,9 @@
-import React from 'react';
+import { parseAttackDices, parseDefenseDices } from '../../utils/combatHelpers';
 import CombatantCard, { TurnStatusBanner } from './CombatantCard';
+import CombatEquipmentControls from './CombatEquipmentControls';
+import CombatSpectatorBanner from './CombatSpectatorBanner';
 import MultiTargetRollingView from './MultiTargetRollingView';
 import SwapDefenderControl from './SwapDefenderControl';
-import { parseAttackDices, parseDefenseDices } from '../../utils/combatHelpers';
 
 const ROUND_DOT_BG = {
   attack: 'bg-red-500',
@@ -63,13 +64,12 @@ const CombatRollingView = ({
   const isOpportunityAttacker = isOpportunityRound && currentPlayer?.id === roundInfo.opportunity_attacker_id;
 
   const attackingPlayerRolled = isAttackerActing ? attackerRolled : defenderRolled;
-  const isCurrentPlayerAttacking = isAttackerActing ? isAttacker : !isAttacker;
+  const isCurrentPlayerAttacking = !isSpectator && (isAttackerActing ? isAttacker : isDefender);
   const hasCurrentPlayerRolled = isAttacker ? attackerRolled : defenderRolled;
   const waitingForAttacker = !hasCurrentPlayerRolled && !isCurrentPlayerAttacking && !attackingPlayerRolled;
 
   const canChangeEquipment = !isSpectator || isOpportunityAttacker;
   const actor = currentPlayerData?.character?.actor;
-  const hasCombatModes = Boolean(actor?.mode1 && actor?.mode2);
   const defaultActorDefense = parseDefenseDices(actor?.NumberOfDefenseDices, 0);
 
   const activeGroup = combatGroup.filter((gc) => gc.status !== 'cancelled');
@@ -247,320 +247,189 @@ const CombatRollingView = ({
             {localization?.['UI.Combat.Round'] || 'Rodada'} {currentRound}/{totalRounds}
           </div>
           <div className="flex flex-wrap items-center justify-center gap-1.5">
-            {roundData.map((r, idx) => {
-              const bgClass = ROUND_DOT_BG[r.action_type] || ROUND_DOT_BG.attack;
-              const actionLabel =
-                r.action_type === 'opportunity'
-                  ? localization?.['UI.Combat.RoundType.Opportunity'] || 'Oportunidade'
-                  : r.action_type === 'counter'
-                  ? localization?.['UI.Combat.RoundType.Counter'] || 'Contra'
-                  : localization?.['UI.Combat.RoundType.Attack'] || 'Ataque';
+            {(() => {
+              const seen = new Map();
+              return roundData.map((r, idx) => {
+                const keyBase = `${r.round ?? 'r'}-${r.action_type || 'attack'}`;
+                const count = (seen.get(keyBase) || 0) + 1;
+                seen.set(keyBase, count);
+                const roundKey = `dot-${keyBase}-${count}`;
+                const bgClass = ROUND_DOT_BG[r.action_type] || ROUND_DOT_BG.attack;
+                const actionLabel =
+                  r.action_type === 'opportunity'
+                    ? localization?.['UI.Combat.RoundType.Opportunity'] || 'Oportunidade'
+                    : r.action_type === 'counter'
+                    ? localization?.['UI.Combat.RoundType.Counter'] || 'Contra'
+                    : localization?.['UI.Combat.RoundType.Attack'] || 'Ataque';
 
-              const isCompleted = r.completed;
-              const isCurrent = idx + 1 === currentRound;
+                const isCompleted = r.completed;
+                const isCurrent = idx + 1 === currentRound;
 
-              return (
-                <div
-                  key={idx}
-                  className={`w-7 h-7 rounded-md flex items-center justify-center text-[11px] font-bold text-white border-2 transition-transform ${bgClass} ${
-                    isCurrent
-                      ? 'opacity-100 border-amber-400 scale-110'
-                      : isCompleted
-                      ? 'opacity-30 border-transparent'
-                      : 'opacity-50 border-transparent'
-                  }`}
-                  title={`${idx + 1}: ${actionLabel}`}
-                >
-                  {idx + 1}
-                </div>
-              );
-            })}
+                return (
+                  <div
+                    key={roundKey}
+                    className={`w-7 h-7 rounded-md flex items-center justify-center text-[11px] font-bold text-white border-2 transition-transform ${bgClass} ${
+                      isCurrent
+                        ? 'opacity-100 border-amber-400 scale-110'
+                        : isCompleted
+                        ? 'opacity-30 border-transparent'
+                        : 'opacity-50 border-transparent'
+                    }`}
+                    title={`${idx + 1}: ${actionLabel}`}
+                  >
+                    {idx + 1}
+                  </div>
+                );
+              });
+            })()}
           </div>
         </div>
       </section>
 
       {/* Zona 2 (Rolável) */}
       <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-3 space-y-2.5">
-        {isSpectator && (
-          <section className="space-y-2" aria-label="Opções de espectador">
-            <div className="rounded-kod-btn border border-kod-warning/60 bg-kod-warning/15 px-3 py-2 text-xs text-kod-main">
-              <strong>{localization?.['UI.Combat.SpectatorMode'] || '👁️ Modo Espectador'}</strong>
-              <span className="block opacity-90">
-                {localization?.['UI.Combat.SpectatorWatching'] || 'Você está assistindo este combate.'}
-              </span>
-            </div>
+        <CombatSpectatorBanner
+          show={isSpectator}
+          canDoOpportunity={canDoOpportunity}
+          allowOpportunityAttacks={Boolean(combat.allow_opportunity_attacks)}
+          alreadyUsedOpportunity={Boolean(combat.opportunity_attacks_used?.includes(currentPlayer?.id))}
+          hasAvailableAttacks={availableAttacks.length > 0}
+          onOpenOpportunityModal={onOpenOpportunityModal}
+          localization={localization}
+        />
 
-            {canDoOpportunity &&
-              combat.allow_opportunity_attacks &&
-              !combat.opportunity_attacks_used?.includes(currentPlayer?.id) &&
-              availableAttacks.length > 0 && (
-                <button type="button" className="kod-btn kod-btn-warning w-full" onClick={onOpenOpportunityModal}>
-                  {localization?.['UI.Combat.OpportunityAttack'] || '⚡ Dar Ataque de Oportunidade'}
-                </button>
-              )}
+        <CombatEquipmentControls
+          canChangeEquipment={canChangeEquipment}
+          isSpectator={isSpectator}
+          actor={actor}
+          combatMode={combatMode}
+          onChangeCombatMode={onChangeCombatMode}
+          tempWeapon={tempWeapon}
+          onOpenWeaponChange={onOpenWeaponChange}
+          currentDefenseDices={currentDefenseDices}
+          defaultActorDefense={defaultActorDefense}
+          onDefenseDicesChange={onDefenseDicesChange}
+          onAdjustDefenseDices={onAdjustDefenseDices}
+          rangeId="combat-defense-dice-range"
+          advancedSummaryLabel="Opções avançadas (Rodadas e Defensor)"
+          localization={localization}
+        >
+          {!isSpectator && (
+            <>
+              {roundData.length > currentRound + 1 && (
+                <div className="pt-2 border-t border-kod-border">
+                  <div className="block text-xs font-semibold text-white mb-2">
+                    {localization?.['UI.Combat.ReorderRounds'] || '🔀 Reordenar Rodadas Futuras'}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    {(() => {
+                      const seen = new Map();
+                      return roundData.map((r, idx) => {
+                        const keyBase = `${r.round ?? 'r'}-${r.action_type || 'attack'}`;
+                        const count = (seen.get(keyBase) || 0) + 1;
+                        seen.set(keyBase, count);
+                        const roundKey = `reorder-${keyBase}-${count}`;
+                        const bgClass = ROUND_DOT_BG[r.action_type] || ROUND_DOT_BG.attack;
+                        const isCompleted = r.completed;
+                        const isCurrent = idx + 1 === currentRound;
+                        const canMove = !isCompleted && !isCurrent && idx >= currentRound;
+                        const canMoveLeft = canMove && idx > currentRound && !roundData[idx - 1]?.completed;
+                        const canMoveRight = canMove && idx < roundData.length - 1;
 
-            {combat.opportunity_attacks_used?.includes(currentPlayer?.id) && (
-              <div className="rounded-kod-btn border border-kod-border bg-kod-card-inner px-2.5 py-1.5 text-[11px] text-kod-muted">
-                {localization?.['UI.Combat.OpportunityUsed'] || '✅ Você já usou seu ataque de oportunidade'}
-              </div>
-            )}
-          </section>
-        )}
-
-        {canChangeEquipment && (
-          <section className="space-y-2" aria-label="Ajustes de equipamento e rodadas">
-            {/* Barra 1 toque */}
-            <div className="kod-card p-2 flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                className="kod-btn kod-btn-sm kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/15 flex-1"
-                onClick={onOpenWeaponChange}
-              >
-                {localization?.['UI.Combat.ChangeWeapon'] || '⚔️ Trocar Arma'}{' '}
-                {tempWeapon && (localization?.['UI.Combat.Changed'] || '(Alterada)')}
-              </button>
-
-              {!isSpectator && (
-                <div className="flex items-center gap-1">
-                  <small className="text-kod-muted" aria-hidden="true">
-                    🛡️
-                  </small>
-                  <button
-                    type="button"
-                    className="kod-btn kod-btn-secondary w-7 h-7 p-0 text-sm"
-                    onClick={() => onAdjustDefenseDices(-1)}
-                    disabled={currentDefenseDices <= 0}
-                    title="Diminuir 1 dado de defesa"
-                    aria-label="Diminuir 1 dado de defesa"
-                  >
-                    −
-                  </button>
-                  <span className="kod-badge bg-kod-primary text-white min-w-[26px]">{currentDefenseDices}</span>
-                  <button
-                    type="button"
-                    className="kod-btn kod-btn-secondary w-7 h-7 p-0 text-sm"
-                    onClick={() => onAdjustDefenseDices(1)}
-                    disabled={currentDefenseDices >= 8}
-                    title="Aumentar 1 dado de defesa"
-                    aria-label="Aumentar 1 dado de defesa"
-                  >
-                    +
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {(!isSpectator || hasCombatModes) && (
-              <details className="kod-card overflow-hidden group">
-                <summary className="list-none cursor-pointer select-none px-3 py-2.5 bg-kod-card-inner hover:bg-kod-card-hover flex items-center justify-between gap-2 text-xs font-bold text-kod-warning">
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span>⚙️</span>
-                    <span className="truncate">
-                      {isSpectator ? 'Modo de Combate' : 'Opções avançadas (Rodadas e Defensor)'}
-                    </span>
-                    {hasCombatModes && (
-                      <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px]">
-                        {localization?.[actor[combatMode]] || actor[combatMode] || combatMode}
-                      </span>
-                    )}
-                  </span>
-                  <span className="text-kod-muted transition-transform group-open:rotate-180">▼</span>
-                </summary>
-
-                <div className="p-3 bg-kod-surface border-t border-kod-border space-y-3">
-                  {hasCombatModes && (
-                    <div>
-                      <div className="text-xs font-bold text-kod-accent mb-1.5">
-                        {localization?.['UI.Combat.CombatMode'] || '🔀 Modo de Combate'}
-                      </div>
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <button
-                          type="button"
-                          className={`kod-btn kod-btn-sm ${
-                            combatMode === 'mode1' ? 'kod-btn-primary' : 'kod-btn-secondary'
-                          }`}
-                          onClick={() => onChangeCombatMode('mode1')}
-                        >
-                          {localization?.[actor.mode1] || actor.mode1 || 'Modo 1'}
-                        </button>
-                        <button
-                          type="button"
-                          className={`kod-btn kod-btn-sm ${
-                            combatMode === 'mode2' ? 'kod-btn-primary' : 'kod-btn-secondary'
-                          }`}
-                          onClick={() => onChangeCombatMode('mode2')}
-                        >
-                          {localization?.[actor.mode2] || actor.mode2 || 'Modo 2'}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!isSpectator && (
-                    <>
-                      <div>
-                        <div className="flex items-center justify-between mb-1.5">
-                          <label className="text-xs font-semibold text-white">
-                            {localization?.['UI.Combat.DefenseDice'] || '🛡️ Dados de Defesa'}
-                          </label>
-                          <span className="kod-badge bg-kod-primary text-white text-sm px-2.5">
-                            {currentDefenseDices}
-                          </span>
-                        </div>
-
-                        <input
-                          type="range"
-                          className="w-full accent-kod-primary cursor-pointer"
-                          min="0"
-                          max="8"
-                          value={currentDefenseDices}
-                          onChange={(e) => onDefenseDicesChange(parseInt(e.target.value, 10))}
-                        />
-
-                        <div className="flex justify-between text-[10px] text-kod-muted mt-0.5">
-                          <span>0</span>
-                          <span>2</span>
-                          <span>4</span>
-                          <span>6</span>
-                          <span>8</span>
-                        </div>
-
-                        <div className="grid grid-cols-3 gap-1.5 mt-2">
-                          <button
-                            type="button"
-                            className="kod-btn kod-btn-sm kod-btn-secondary"
-                            onClick={() => onDefenseDicesChange(defaultActorDefense)}
-                          >
-                            {localization?.['UI.Combat.ResetDefense'] || '↺ Resetar'}
-                          </button>
-                          <button
-                            type="button"
-                            className="kod-btn kod-btn-sm kod-btn-outline border-kod-primary text-kod-primary"
-                            onClick={() => onAdjustDefenseDices(-2)}
-                          >
-                            −2
-                          </button>
-                          <button
-                            type="button"
-                            className="kod-btn kod-btn-sm kod-btn-outline border-kod-primary text-kod-primary"
-                            onClick={() => onAdjustDefenseDices(2)}
-                          >
-                            +2
-                          </button>
-                        </div>
-                      </div>
-
-                      {roundData.length > currentRound + 1 && (
-                        <div className="pt-2 border-t border-kod-border">
-                          <label className="block text-xs font-semibold text-white mb-2">
-                            {localization?.['UI.Combat.ReorderRounds'] || '🔀 Reordenar Rodadas Futuras'}
-                          </label>
-                          <div className="flex flex-wrap items-center justify-center gap-2">
-                            {roundData.map((r, idx) => {
-                              const bgClass = ROUND_DOT_BG[r.action_type] || ROUND_DOT_BG.attack;
-                              const isCompleted = r.completed;
-                              const isCurrent = idx + 1 === currentRound;
-                              const canMove = !isCompleted && !isCurrent && idx >= currentRound;
-                              const canMoveLeft = canMove && idx > currentRound && !roundData[idx - 1]?.completed;
-                              const canMoveRight = canMove && idx < roundData.length - 1;
-
-                              return (
-                                <div key={idx} className="inline-flex items-center gap-0.5">
-                                  {canMoveLeft && (
-                                    <button
-                                      type="button"
-                                      className="w-5 h-5 rounded bg-amber-400 text-zinc-950 text-[10px] font-bold flex items-center justify-center"
-                                      onClick={() => onMoveRoundLeft(idx)}
-                                      aria-label={`Mover rodada ${idx + 1} para esquerda`}
-                                    >
-                                      ◀
-                                    </button>
-                                  )}
-                                  <div
-                                    className={`w-7 h-7 rounded-md flex items-center justify-center text-[11px] font-bold text-white border-2 ${bgClass} ${
-                                      isCurrent
-                                        ? 'opacity-100 border-amber-400'
-                                        : isCompleted
-                                        ? 'opacity-30 border-transparent'
-                                        : 'opacity-80 border-transparent'
-                                    }`}
-                                  >
-                                    {idx + 1}
-                                  </div>
-                                  {canMoveRight && (
-                                    <button
-                                      type="button"
-                                      className="w-5 h-5 rounded bg-amber-400 text-zinc-950 text-[10px] font-bold flex items-center justify-center"
-                                      onClick={() => onMoveRoundRight(idx)}
-                                      aria-label={`Mover rodada ${idx + 1} para direita`}
-                                    >
-                                      ▶
-                                    </button>
-                                  )}
-                                </div>
-                              );
-                            })}
+                        return (
+                          <div key={roundKey} className="inline-flex items-center gap-1">
+                            {canMoveLeft && (
+                              <button
+                                type="button"
+                                className="w-8 h-8 rounded bg-amber-400 text-zinc-950 text-xs font-bold flex items-center justify-center"
+                                onClick={() => onMoveRoundLeft(idx)}
+                                aria-label={`Mover rodada ${idx + 1} para esquerda`}
+                              >
+                                ◀
+                              </button>
+                            )}
+                            <div
+                              className={`w-8 h-8 rounded-md flex items-center justify-center text-xs font-bold text-white border-2 ${bgClass} ${
+                                isCurrent
+                                  ? 'opacity-100 border-amber-400'
+                                  : isCompleted
+                                  ? 'opacity-30 border-transparent'
+                                  : 'opacity-80 border-transparent'
+                              }`}
+                            >
+                              {idx + 1}
+                            </div>
+                            {canMoveRight && (
+                              <button
+                                type="button"
+                                className="w-8 h-8 rounded bg-amber-400 text-zinc-950 text-xs font-bold flex items-center justify-center"
+                                onClick={() => onMoveRoundRight(idx)}
+                                aria-label={`Mover rodada ${idx + 1} para direita`}
+                              >
+                                ▶
+                              </button>
+                            )}
                           </div>
-                        </div>
-                      )}
-
-                      <div className="pt-2 border-t border-kod-border space-y-2">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs font-semibold text-white">
-                            {localization?.['UI.Combat.ManageRounds'] || '⚔️ Gerenciar Rodadas'}
-                          </label>
-                          <span className="kod-badge bg-kod-warning text-zinc-950">
-                            {totalRounds} {localization?.['UI.Combat.RoundsCount'] || 'rodadas'}
-                          </span>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-1.5">
-                          <button
-                            type="button"
-                            className="kod-btn kod-btn-sm kod-btn-outline border-kod-primary text-kod-primary"
-                            onClick={() => onAddRound('attacker')}
-                          >
-                            {localization?.['UI.Combat.AddAttackRound'] || '⚔️ + Ataque'}
-                          </button>
-                          <button
-                            type="button"
-                            className="kod-btn kod-btn-sm kod-btn-outline border-kod-info text-kod-info"
-                            onClick={() => onAddRound('defender')}
-                          >
-                            {localization?.['UI.Combat.AddCounterRound'] || '🛡️ + Contra'}
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          className="kod-btn kod-btn-sm kod-btn-outline border-kod-danger text-kod-danger w-full"
-                          onClick={onRemoveRound}
-                          disabled={totalRounds <= 1}
-                        >
-                          {localization?.['UI.Combat.RemoveLastRound'] || '− Remover Última Rodada'}
-                        </button>
-                      </div>
-
-                      <div className="pt-2 border-t border-kod-border">
-                        <SwapDefenderControl
-                          swapTargets={swapTargets}
-                          onSwapDefender={onSwapDefender}
-                          localization={localization}
-                          variant="danger"
-                        />
-                      </div>
-                    </>
-                  )}
+                        );
+                      });
+                    })()}
+                  </div>
                 </div>
-              </details>
-            )}
-          </section>
-        )}
+              )}
+
+              <div className="pt-2 border-t border-kod-border space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-white">
+                    {localization?.['UI.Combat.ManageRounds'] || '⚔️ Gerenciar Rodadas'}
+                  </span>
+                  <span className="kod-badge bg-kod-warning text-zinc-950">
+                    {totalRounds} {localization?.['UI.Combat.RoundsCount'] || 'rodadas'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    className="kod-btn kod-btn-sm kod-btn-outline border-kod-primary text-kod-primary"
+                    onClick={() => onAddRound('attacker')}
+                  >
+                    {localization?.['UI.Combat.AddAttackRound'] || '⚔️ + Ataque'}
+                  </button>
+                  <button
+                    type="button"
+                    className="kod-btn kod-btn-sm kod-btn-outline border-kod-info text-kod-info"
+                    onClick={() => onAddRound('defender')}
+                  >
+                    {localization?.['UI.Combat.AddCounterRound'] || '🛡️ + Contra'}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="kod-btn kod-btn-sm kod-btn-outline border-kod-danger text-kod-danger w-full"
+                  onClick={onRemoveRound}
+                  disabled={totalRounds <= 1}
+                >
+                  {localization?.['UI.Combat.RemoveLastRound'] || '− Remover Última Rodada'}
+                </button>
+              </div>
+
+              <div className="pt-2 border-t border-kod-border">
+                <SwapDefenderControl
+                  swapTargets={swapTargets}
+                  onSwapDefender={onSwapDefender}
+                  localization={localization}
+                  variant="danger"
+                />
+              </div>
+            </>
+          )}
+        </CombatEquipmentControls>
 
         {/* Cards dos Combatentes */}
         <section className="space-y-2" aria-label="Combatentes da rodada">
           <CombatantCard
-            role="attacker"
+            side="attacker"
             icon={leftPlayer.icon}
             name={leftPlayer.name}
             weaponName={leftPlayer.weapon}
@@ -597,7 +466,7 @@ const CombatRollingView = ({
           </div>
 
           <CombatantCard
-            role="defender"
+            side="defender"
             icon={rightPlayer.icon}
             name={rightPlayer.name}
             weaponName={rightPlayer.weapon}

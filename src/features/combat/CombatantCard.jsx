@@ -1,4 +1,3 @@
-import React from 'react';
 import DiceResultAdjuster from '../../components/DiceResultAdjuster';
 
 const BANNER_STYLES = {
@@ -43,7 +42,7 @@ export const TurnStatusBanner = ({ variant = 'secondary', icon, title, subtitle 
 };
 
 const CombatantCard = ({
-  role = 'attacker',
+  side = 'attacker',
   icon,
   name,
   weaponName,
@@ -63,11 +62,23 @@ const CombatantCard = ({
   className = '',
   localization = {}
 }) => {
-  const isAttackerCard = role === 'attacker';
+  const isAttackerCard = side === 'attacker';
+
+  const tagDice = (diceList, prefix) => {
+    const seen = new Map();
+    return (diceList || []).map((die) => {
+      const count = (seen.get(die) || 0) + 1;
+      seen.set(die, count);
+      return { key: `${prefix}-${die}-${count}`, die };
+    });
+  };
+
+  const animatedDiceItems = isRolling ? tagDice(diceAnimation, 'anim') : [];
+  const staticDiceItems = rolled && !canAdjust ? tagDice(diceArray, 'roll') : [];
 
   return (
     <article
-      className={`rounded-xl p-3 bg-gradient-to-br from-kod-card-inner to-kod-card border-2 ${
+      className={`rounded-xl p-3 bg-linear-to-br from-kod-card-inner to-kod-card border-2 ${
         isAttackerCard
           ? 'border-red-500 shadow-[0_4px_12px_rgba(239,68,68,0.22)]'
           : 'border-blue-500 shadow-[0_4px_12px_rgba(59,130,246,0.22)]'
@@ -87,10 +98,10 @@ const CombatantCard = ({
       {isRolling && (
         <div className="mt-2.5 p-3 rounded-lg bg-amber-500/10 border border-amber-500/35">
           <div className="flex flex-wrap justify-center gap-2">
-            {diceAnimation.map((die, i) => (
+            {animatedDiceItems.map(({ key, die }) => (
               <span
-                key={`${die}-${i}`}
-                className="min-w-[40px] min-h-[40px] rounded-md bg-white text-zinc-950 text-xl font-extrabold inline-flex items-center justify-center shadow"
+                key={key}
+                className="min-w-10 min-h-10 rounded-md bg-white text-zinc-950 text-xl font-extrabold inline-flex items-center justify-center shadow"
               >
                 {die}
               </span>
@@ -110,10 +121,10 @@ const CombatantCard = ({
             />
           ) : (
             <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-              {diceArray.map((die, i) => (
+              {staticDiceItems.map(({ key, die }) => (
                 <span
-                  key={i}
-                  className="min-w-[42px] min-h-[42px] rounded-lg bg-white text-zinc-950 text-xl font-extrabold inline-flex items-center justify-center shadow-md"
+                  key={key}
+                  className="min-w-10.5 min-h-10.5 rounded-lg bg-white text-zinc-950 text-xl font-extrabold inline-flex items-center justify-center shadow-md"
                 >
                   {die}
                 </span>

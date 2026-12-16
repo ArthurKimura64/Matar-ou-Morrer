@@ -1,6 +1,5 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import BaseModal from '../../components/BaseModal';
-import ConfirmModal from '../../components/ConfirmModal';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ErrorBoundary from '../../components/ErrorBoundary';
 import ViewLoader from '../../components/ViewLoader';
 import { RoomProvider } from '../../context/RoomContext';
 import { useEscapeKey } from '../../hooks/useEscapeKey';
@@ -21,17 +20,18 @@ import {
   hydrateSelections,
   serializeSelections
 } from '../../utils/playerStateCodec';
-import CharacterBuilder from '../character/CharacterBuilder';
-import CharacterSelection from '../character/CharacterSelection';
-import CharacterSheet from '../character/CharacterSheet';
 import CombatPanel from '../combat/CombatPanel';
-import MatchBar from './MatchBar';
 import PlayersSidebar from './PlayersSidebar';
 import QuickDiceControl from './QuickDiceControl';
 import RoomActivitySidebar from './RoomActivitySidebar';
+import RoomHeaderHud from './RoomHeaderHud';
+import RoomModals from './RoomModals';
+import { hasSeenRoomGuide, markRoomGuideSeen } from './RoomQuickGuideModal';
 import TableCards from './TableCards';
-import TurnTrackerBar from './TurnTrackerBar';
 
+const CharacterSelection = lazy(() => import('../character/CharacterSelection'));
+const CharacterBuilder = lazy(() => import('../character/CharacterBuilder'));
+const CharacterSheet = lazy(() => import('../character/CharacterSheet'));
 const RoomMapView = lazy(() => import('../map/RoomMapView'));
 
 const RoomView = ({
@@ -80,7 +80,17 @@ const RoomView = ({
   const [masterReviveHp, setMasterReviveHp] = useState(20);
   const [masterReviveLoading, setMasterReviveLoading] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [showQuickGuide, setShowQuickGuide] = useState(false);
+  const [hasSeenGuide, setHasSeenGuide] = useState(() => hasSeenRoomGuide());
   const [preselectedAttack, setPreselectedAttack] = useState(null);
+
+  const openQuickGuide = useCallback(() => {
+    setShowQuickGuide(true);
+    if (!hasSeenGuide) {
+      markRoomGuideSeen();
+      setHasSeenGuide(true);
+    }
+  }, [hasSeenGuide]);
 
   const [activeMainTab, setActiveMainTab] = useState('character'); // 'character' | 'map' | 'split'
   const [hasOpenedMap, setHasOpenedMap] = useState(false);
@@ -355,17 +365,7 @@ const RoomView = ({
     setShowQuickDiceTray(false);
   }, []);
 
-  useEscapeKey(
-    (openSidebar === 'players' ||
-      openSidebar === 'table' ||
-      openSidebar === 'activity' ||
-      showQuickDiceTray) &&
-      !playerToKick &&
-      !playerToEliminate &&
-      !playerToRevive &&
-      !showLeaveConfirm,
-    closeSimpleSidebar
-  );
+  useEscapeKey(Boolean(openSidebar || showQuickDiceTray), closeSimpleSidebar);
 
   useEffect(() => {
     if (!backInterceptRef) return;
@@ -380,6 +380,10 @@ const RoomView = ({
       }
       if (playerToRevive && !masterReviveLoading) {
         setPlayerToRevive(null);
+        return true;
+      }
+      if (showQuickGuide) {
+        setShowQuickGuide(false);
         return true;
       }
       if (showLeaveConfirm) {
@@ -412,6 +416,7 @@ const RoomView = ({
     masterElimLoading,
     playerToRevive,
     masterReviveLoading,
+    showQuickGuide,
     showLeaveConfirm,
     activeMainTab
   ]);
@@ -746,19 +751,26 @@ const RoomView = ({
   }, [currentPlayerId, applyLocalPlayerPatch, clearFieldLocks, setSyncPaused]);
 
   const handleLeaveRoom = async () => {
-    if (currentPlayerId) {
-      try {
-        await CombatService.cancelPlayerCombats(currentPlayerId);
-      } catch (e) {
-        console.warn('Aviso ao limpar combates na saída:', e);
-      }
-      await RoomService.flushPlayerUpdates(currentPlayerId);
+    setSyncPaused(true);
+    try {
+      if (currentPlayerId) {
+        try {
+          await CombatService.cancelPlayerCombats(currentPlayerId);
+        } catch (e) {
+          console.warn('Aviso ao limpar combates na saída:', e);
+        }
+        await RoomService.flushPlayerUpdates(currentPlayerId);
 
-      const preserveForMatch = matchStatus === 'in_progress' && isInMatch;
-      await RoomService.leaveRoom(currentPlayerId, { preserveForMatch });
-      broadcastRoomSync(null, { fullSync: true });
+        const preserveForMatch = matchStatus === 'in_progress' && isInMatch;
+        await RoomService.leaveRoom(currentPlayerId, { preserveForMatch, roomId });
+        broadcastRoomSync(null, { fullSync: true });
+      }
+      onLeaveRoom();
+    } catch (err) {
+      setSyncPaused(false);
+      console.error('Erro ao sair da sala:', err);
+      onLeaveRoom();
     }
-    onLeaveRoom();
   };
 
   const handleConfirmKickPlayer = useCallback(async () => {
@@ -793,7 +805,7 @@ const RoomView = ({
         masterElimKillerId || null
       );
       if (!res.success) {
-        showToast('Erro ao eliminar jogador: ' + res.error, 'error');
+        showToast(`Erro ao eliminar jogador: ${res.error}`, 'error');
       } else {
         showToast(`☠️ ${playerToEliminate.name} foi marcado como eliminado.`, 'info');
         setPlayerToEliminate(null);
@@ -938,7 +950,7 @@ const RoomView = ({
       try {
         const res = await RoomService.revivePlayer(roomId, playerToRevive.id, safeHp);
         if (!res.success) {
-          showToast('Erro ao ressuscitar jogador: ' + res.error, 'error');
+          showToast(`Erro ao ressuscitar jogador: ${res.error}`, 'error');
         } else {
           showToast(`✨ ${playerToRevive.name} ressuscitou com ${safeHp} de vida!`, 'success');
           handleLogPlayerRevived({ playerName: playerToRevive.name, reviveHp: safeHp, byMaster: true });
@@ -965,7 +977,7 @@ const RoomView = ({
   );
 
   const characterPanelContent = (
-    <>
+    <Suspense fallback={<ViewLoader label="Carregando ficha..." />}>
       {internalView === 'selection' && gameData && (
         <CharacterSelection
           gameData={gameData}
@@ -1017,7 +1029,7 @@ const RoomView = ({
           compactColumns={isSplitMode}
         />
       )}
-    </>
+    </Suspense>
   );
 
   return (
@@ -1025,173 +1037,41 @@ const RoomView = ({
       <div
         className={`kod-room-container mx-auto py-2 md:pb-20 ${isSplitMode ? 'max-w-[1600px]' : 'max-w-7xl'}`}
       >
-        {/* HUD UNIFICADO DA SALA */}
-        <header className={`kod-card overflow-hidden mb-2.5 border ${hudBorderClass}`}>
-          {/* MOBILE: Faixa ultra-compacta de 1 linha (~44px) — expande tudo ao tocar em ▾ */}
-          <div className="flex md:hidden items-center justify-between gap-2 px-2.5 py-1.5">
-            <button
-              type="button"
-              onClick={() => setMobileHudExpanded((prev) => !prev)}
-              className="flex-1 min-w-0 flex items-center gap-1.5 text-left bg-transparent border-0 p-0"
-              aria-expanded={mobileHudExpanded}
-            >
-              {matchStatus === 'in_progress' ? (
-                <>
-                  <span className="kod-badge bg-kod-surface border border-kod-border text-kod-main text-[11px] shrink-0">
-                    R{turnState.turnNumber}
-                  </span>
-                  {turnState.isMyTurn ? (
-                    <span className="font-bold text-kod-success text-xs truncate">🎯 SUA VEZ!</span>
-                  ) : (
-                    <span className="text-xs text-kod-main truncate">
-                      ⏳ <strong className="text-kod-info">{turnState.currentTurnPlayer?.name || '...'}</strong>
-                    </span>
-                  )}
-                  <span className="kod-badge bg-kod-sec text-kod-main text-[10px] shrink-0">
-                    🟢{alivePlayers.length}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <span className="font-bold text-white text-xs truncate">
-                    {roomData?.name || room?.name}
-                  </span>
-                  <span
-                    className={`kod-badge text-[10px] shrink-0 ${
-                      allReadyInLobby ? 'bg-kod-success text-white' : 'bg-kod-sec text-kod-main'
-                    }`}
-                  >
-                    {readyPlayersCount}/{connectedPlayers.length} prontos
-                  </span>
-                </>
-              )}
-            </button>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              {matchStatus === 'in_progress' && canQuickPass && !mobileHudExpanded && (
-                <button
-                  type="button"
-                  disabled={quickTurnBusy}
-                  onClick={handleQuickPassTurn}
-                  className={`kod-btn py-1 px-2 text-[11px] font-bold ${
-                    turnState.isMyTurn ? 'kod-btn-success' : 'kod-btn-secondary'
-                  }`}
-                >
-                  {quickTurnBusy ? '⏳' : '⏭️ Passar'}
-                </button>
-              )}
-
-              {matchStatus === 'in_progress' && isInMatch && !isAlive && !mobileHudExpanded && (
-                <button
-                  type="button"
-                  onClick={() => setMobileHudExpanded(true)}
-                  className="kod-btn py-1 px-2 text-[11px] font-bold kod-btn-outline border-kod-success text-kod-success"
-                  title="Abrir opção de Ressuscitar"
-                >
-                  ✨
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => setMobileHudExpanded((prev) => !prev)}
-                aria-expanded={mobileHudExpanded}
-                className={`kod-btn py-1 px-2 text-xs ${
-                  allReadyInLobby && !matchStatus && !mobileHudExpanded
-                    ? 'kod-btn-success font-bold'
-                    : 'kod-btn-secondary'
-                }`}
-                title={mobileHudExpanded ? 'Recolher painel da sala' : 'Expandir opções da sala'}
-              >
-                {mobileHudExpanded ? '▲' : allReadyInLobby && !matchStatus ? '🏁 ▾' : '▾ Sala'}
-              </button>
-            </div>
-          </div>
-
-          {/* CONTEÚDO COMPLETO DO HUD (sempre visível no Desktop; retrátil no Mobile) */}
-          <div className={mobileHudExpanded ? 'block' : 'hidden md:block'}>
-            <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-t border-kod-border md:border-t-0">
-              <div className="text-left min-w-0">
-                <h1 className="text-sm sm:text-base font-bold text-white m-0 truncate leading-snug">
-                  {roomData?.name || room?.name}
-                </h1>
-                <small className="block text-xs text-kod-muted">
-                  {localization['UI.Room.Master'] || 'Anfitrião'}: {roomData?.master_name || room?.master_name} •{' '}
-                  {localization['UI.Room.Players'] || 'Jogadores'}: {connectedPlayers.length}
-                </small>
-              </div>
-
-              <nav className="flex items-center gap-1.5 flex-wrap" aria-label="Ações da sala">
-                <button
-                  type="button"
-                  onClick={handleCopyRoomId}
-                  className="kod-btn kod-btn-sm kod-btn-outline font-bold px-2.5"
-                  title={localization['UI.Room.CopyRoomId'] || 'Clique para copiar o código da sala'}
-                >
-                  {copiedCode ? '✅' : '📋'} {roomId}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCopyInviteLink}
-                  className="kod-btn kod-btn-sm kod-btn-outline border-kod-info text-kod-info hover:bg-kod-info/15 font-bold px-2.5"
-                  title="Copiar link direto para entrar nesta sala"
-                >
-                  {copiedLink ? '✅ Link' : '🔗 Convidar'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowLeaveConfirm(true)}
-                  className="kod-btn kod-btn-sm kod-btn-outline border-kod-danger text-kod-danger hover:bg-kod-danger/15 px-2.5"
-                >
-                  {localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}
-                </button>
-              </nav>
-            </div>
-
-            <MatchBar onMatchUpdate={handleMatchSync} onPlayerRevived={handleLogPlayerRevived} />
-            <TurnTrackerBar onTurnUpdated={handleTurnUpdated} />
-          </div>
-        </header>
-
-        {/* Barra de Navegação Principal: Ficha | Mapa | Dividido */}
-        <div className="flex flex-wrap items-center justify-center gap-2 mb-2.5">
-          <nav className="inline-flex items-center gap-1.5" aria-label="Modo de visualização da sala">
-            <button
-              type="button"
-              className={`kod-btn py-1 px-3 text-xs sm:text-sm font-bold ${
-                activeMainTab === 'character' ? 'kod-btn-primary' : 'kod-btn-secondary'
-              }`}
-              onClick={() => handleSelectMainTab('character')}
-              aria-pressed={activeMainTab === 'character'}
-            >
-              🎭 {internalView === 'sheet' ? 'Ficha' : 'Personagem'}
-            </button>
-
-            <button
-              type="button"
-              className={`kod-btn py-1 px-3 text-xs sm:text-sm font-bold ${
-                activeMainTab === 'map' ? 'kod-btn-primary' : 'kod-btn-secondary'
-              }`}
-              onClick={() => handleSelectMainTab('map')}
-              aria-pressed={activeMainTab === 'map'}
-            >
-              🗺️ Mapa
-            </button>
-
-            <button
-              type="button"
-              className={`kod-btn py-1 px-3 text-xs sm:text-sm font-bold ${
-                activeMainTab === 'split' ? 'kod-btn-primary' : 'kod-btn-secondary'
-              }`}
-              onClick={() => handleSelectMainTab('split')}
-              aria-pressed={activeMainTab === 'split'}
-              title="Visualizar Mapa e Ficha ao mesmo tempo"
-            >
-              ◫ Dividido
-            </button>
-          </nav>
-
-        </div>
+        {/* HUD UNIFICADO DA SALA + SELETOR DE MODO */}
+        <RoomHeaderHud
+          roomId={roomId}
+          roomName={roomData?.name || room?.name}
+          masterName={roomData?.master_name || room?.master_name}
+          hudBorderClass={hudBorderClass}
+          matchStatus={matchStatus}
+          turnState={turnState}
+          alivePlayersCount={alivePlayers.length}
+          readyPlayersCount={readyPlayersCount}
+          connectedPlayersCount={connectedPlayers.length}
+          allReadyInLobby={allReadyInLobby}
+          isInMatch={isInMatch}
+          isAlive={isAlive}
+          canQuickPass={canQuickPass}
+          quickTurnBusy={quickTurnBusy}
+          mobileHudExpanded={mobileHudExpanded}
+          onToggleMobileHud={() => setMobileHudExpanded((prev) => !prev)}
+          onExpandMobileHud={() => setMobileHudExpanded(true)}
+          onQuickPassTurn={handleQuickPassTurn}
+          hasSeenGuide={hasSeenGuide}
+          onOpenQuickGuide={openQuickGuide}
+          copiedCode={copiedCode}
+          onCopyRoomId={handleCopyRoomId}
+          copiedLink={copiedLink}
+          onCopyInviteLink={handleCopyInviteLink}
+          onRequestLeave={() => setShowLeaveConfirm(true)}
+          onMatchUpdate={handleMatchSync}
+          onPlayerRevived={handleLogPlayerRevived}
+          onTurnUpdated={handleTurnUpdated}
+          activeMainTab={activeMainTab}
+          internalView={internalView}
+          onSelectMainTab={handleSelectMainTab}
+          localization={localization}
+        />
 
         {/* Área Principal (Tela Única ou Dividida) */}
         <div
@@ -1206,9 +1086,11 @@ const RoomView = ({
               className={[showMapArea ? 'block' : 'hidden', isSplitMode ? 'kod-split-map' : 'w-full'].join(' ')}
               aria-label="Mapa da sala"
             >
-              <Suspense fallback={<ViewLoader label="Carregando mapa..." />}>
-                <RoomMapView isActive={showMapArea} fillContainer={isSplitMode} />
-              </Suspense>
+              <ErrorBoundary scoped title="Erro ao exibir o Mapa">
+                <Suspense fallback={<ViewLoader label="Carregando mapa..." />}>
+                  <RoomMapView isActive={showMapArea} fillContainer={isSplitMode} />
+                </Suspense>
+              </ErrorBoundary>
             </section>
           )}
 
@@ -1219,7 +1101,9 @@ const RoomView = ({
             ].join(' ')}
             aria-label="Área do personagem"
           >
-            {characterPanelContent}
+            <ErrorBoundary scoped title="Erro na área do personagem">
+              {characterPanelContent}
+            </ErrorBoundary>
           </section>
         </div>
 
@@ -1234,20 +1118,22 @@ const RoomView = ({
         />
 
         {/* 2. Gaveta: Painel de Combate */}
-        <CombatPanel
-          currentPlayer={effectiveCurrentPlayer}
-          currentPlayerData={effectiveCurrentPlayer}
-          isOpen={openSidebar === 'combat'}
-          anySidebarOpen={Boolean(openSidebar)}
-          onToggle={handleToggleCombat}
-          onSelectSidebar={handleSelectSidebar}
-          drawerCounts={drawerCounts}
-          combatMode={characterMode}
-          onChangeCombatMode={setCharacterMode}
-          preselectedAttack={preselectedAttack}
-          onConsumePreselectedAttack={handleConsumePreselectedAttack}
-          onCombatStateChange={setCombatSnapshot}
-        />
+        <ErrorBoundary scoped title="Erro no Painel de Combate">
+          <CombatPanel
+            currentPlayer={effectiveCurrentPlayer}
+            currentPlayerData={effectiveCurrentPlayer}
+            isOpen={openSidebar === 'combat'}
+            anySidebarOpen={Boolean(openSidebar)}
+            onToggle={handleToggleCombat}
+            onSelectSidebar={handleSelectSidebar}
+            drawerCounts={drawerCounts}
+            combatMode={characterMode}
+            onChangeCombatMode={setCharacterMode}
+            preselectedAttack={preselectedAttack}
+            onConsumePreselectedAttack={handleConsumePreselectedAttack}
+            onCombatStateChange={setCombatSnapshot}
+          />
+        </ErrorBoundary>
 
         {/* 3. Gaveta: Jogadores Conectados */}
         <PlayersSidebar
@@ -1286,168 +1172,36 @@ const RoomView = ({
           onRollDice={handleRollTableDice}
         />
 
-        <ConfirmModal
-          show={Boolean(playerToKick)}
-          title={`👢 ${localization['UI.Room.KickPlayer'] || 'Expulsar jogador'}`}
-          message={playerToKick ? `Tem certeza que deseja expulsar ${playerToKick.name} da sala?` : ''}
-          confirmLabel={localization['UI.Room.KickPlayer'] || 'Expulsar'}
-          cancelLabel={localization['UI.Common.Cancel'] || 'Cancelar'}
-          confirmVariant="danger"
-          onConfirm={handleConfirmKickPlayer}
-          onCancel={() => setPlayerToKick(null)}
-        />
-
-        <ConfirmModal
-          show={showLeaveConfirm}
-          title={`🚪 ${localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}`}
-          message={
-            matchStatus === 'in_progress' && isInMatch && isAlive
-              ? 'Há uma partida em andamento. Tem certeza que deseja sair da sala agora?'
-              : 'Tem certeza que deseja sair desta sala?'
-          }
-          confirmLabel={localization['UI.Room.LeaveRoom'] || 'Sair da Sala'}
-          cancelLabel={localization['UI.Common.Cancel'] || 'Cancelar'}
-          confirmVariant="danger"
-          onConfirm={() => {
+        <RoomModals
+          showQuickGuide={showQuickGuide}
+          onCloseQuickGuide={() => setShowQuickGuide(false)}
+          playerToKick={playerToKick}
+          onConfirmKickPlayer={handleConfirmKickPlayer}
+          onCancelKickPlayer={() => setPlayerToKick(null)}
+          showLeaveConfirm={showLeaveConfirm}
+          matchStatus={matchStatus}
+          isInMatch={isInMatch}
+          isAlive={isAlive}
+          onConfirmLeaveRoom={() => {
             setShowLeaveConfirm(false);
             handleLeaveRoom();
           }}
-          onCancel={() => setShowLeaveConfirm(false)}
+          onCancelLeaveRoom={() => setShowLeaveConfirm(false)}
+          playerToEliminate={playerToEliminate}
+          players={players}
+          masterElimKillerId={masterElimKillerId}
+          onChangeMasterElimKillerId={setMasterElimKillerId}
+          masterElimLoading={masterElimLoading}
+          onConfirmMasterEliminate={handleConfirmMasterEliminate}
+          onCancelMasterEliminate={() => setPlayerToEliminate(null)}
+          playerToRevive={playerToRevive}
+          masterReviveHp={masterReviveHp}
+          onChangeMasterReviveHp={setMasterReviveHp}
+          masterReviveLoading={masterReviveLoading}
+          onConfirmMasterRevive={handleConfirmMasterRevive}
+          onCancelMasterRevive={() => setPlayerToRevive(null)}
+          localization={localization}
         />
-
-        <BaseModal
-          show={Boolean(playerToEliminate)}
-          onClose={() => !masterElimLoading && setPlayerToEliminate(null)}
-          title="☠️ Eliminar Jogador da Partida"
-          subtitle={
-            playerToEliminate ? `Marcar ${playerToEliminate.name} como eliminado (ação de Anfitrião)` : ''
-          }
-          borderVariant="warning"
-          maxWidth="460px"
-          disableClose={masterElimLoading}
-          footer={
-            <>
-              <button
-                type="button"
-                className="kod-btn kod-btn-sm kod-btn-secondary px-3"
-                disabled={masterElimLoading}
-                onClick={() => setPlayerToEliminate(null)}
-              >
-                {localization['UI.Common.Cancel'] || 'Cancelar'}
-              </button>
-              <button
-                type="button"
-                className="kod-btn kod-btn-sm kod-btn-danger font-bold px-3"
-                disabled={masterElimLoading}
-                onClick={handleConfirmMasterEliminate}
-              >
-                {masterElimLoading ? '⏳ Eliminando...' : '☠️ Confirmar Eliminação'}
-              </button>
-            </>
-          }
-        >
-          <p className="text-sm text-kod-main mb-3">
-            Use esta opção caso <strong>{playerToEliminate?.name}</strong> tenha perdido conexão ou saído da
-            sala sem declarar eliminação.
-          </p>
-          <label htmlFor="master-elim-killer" className="block text-xs font-semibold text-kod-main mb-1.5">
-            Quem eliminou este jogador? (opcional)
-          </label>
-          <select
-            id="master-elim-killer"
-            className="kod-input py-1.5 text-sm"
-            value={masterElimKillerId}
-            disabled={masterElimLoading}
-            onChange={(e) => setMasterElimKillerId(e.target.value)}
-          >
-            <option value="">🚫 Ninguém / Desconexão</option>
-            {players
-              .filter((p) => p.in_match === true && p.id !== playerToEliminate?.id)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  ⚔️ {p.name}{' '}
-                  {p.match_character_name || p.character_name
-                    ? `(${p.match_character_name || p.character_name})`
-                    : ''}
-                </option>
-              ))}
-          </select>
-        </BaseModal>
-
-        <BaseModal
-          show={Boolean(playerToRevive)}
-          onClose={() => !masterReviveLoading && setPlayerToRevive(null)}
-          title="✨ Ressuscitar Jogador"
-          subtitle={
-            playerToRevive ? `Trazer ${playerToRevive.name} de volta à partida (ação de Anfitrião)` : ''
-          }
-          borderVariant="success"
-          maxWidth="440px"
-          disableClose={masterReviveLoading}
-          footer={
-            <>
-              <button
-                type="button"
-                className="kod-btn kod-btn-sm kod-btn-secondary px-3"
-                disabled={masterReviveLoading}
-                onClick={() => setPlayerToRevive(null)}
-              >
-                {localization['UI.Common.Cancel'] || 'Cancelar'}
-              </button>
-              <button
-                type="submit"
-                form="master-revive-form"
-                className="kod-btn kod-btn-sm kod-btn-success font-bold px-4"
-                disabled={masterReviveLoading}
-              >
-                {masterReviveLoading ? '⏳ Ressuscitando...' : '✨ Confirmar Ressurreição'}
-              </button>
-            </>
-          }
-        >
-          <form id="master-revive-form" onSubmit={handleConfirmMasterRevive} className="space-y-4">
-            <p className="text-sm text-kod-main m-0">
-              Escolha com quantos pontos de Vida <strong>{playerToRevive?.name}</strong> voltará à partida:
-            </p>
-
-            <div className="grid grid-cols-4 gap-2">
-              {[5, 15, 20, 40].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={masterReviveLoading}
-                  className={`kod-btn kod-btn-sm font-bold ${
-                    Number(masterReviveHp) === preset ? 'kod-btn-success' : 'kod-btn-secondary'
-                  }`}
-                  onClick={() => setMasterReviveHp(preset)}
-                >
-                  ❤️ {preset}
-                </button>
-              ))}
-            </div>
-
-            <div>
-              <label htmlFor="master-revive-hp" className="block text-xs font-semibold text-kod-main mb-1">
-                Vida ao ressuscitar
-              </label>
-              <input
-                id="master-revive-hp"
-                type="number"
-                className="kod-input font-bold text-center"
-                min={1}
-                max={999}
-                value={masterReviveHp}
-                disabled={masterReviveLoading}
-                onChange={(e) => setMasterReviveHp(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="rounded-kod-btn border border-kod-info/40 bg-kod-info/10 px-3 py-2 text-xs text-kod-main">
-              ℹ️ Quem eliminou este jogador <strong>mantém o abate</strong>. A ordem de eliminação dos demais jogadores será ajustada automaticamente.
-            </div>
-          </form>
-        </BaseModal>
       </div>
     </RoomProvider>
   );

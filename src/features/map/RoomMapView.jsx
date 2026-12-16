@@ -1,287 +1,26 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import BaseModal from '../../components/BaseModal';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ConfirmModal from '../../components/ConfirmModal';
-import { useRoomContext } from '../../context/RoomContext';
+import { useRoomLive, useRoomStatic } from '../../context/RoomContext';
+import { useEscapeKey } from '../../hooks/useEscapeKey';
 import { RoomService } from '../../services/roomService';
 import { subscribeAppResume } from '../../utils/appResume';
+import AddMarkerModal from './AddMarkerModal';
+import MapToken, { MapIcon } from './MapToken';
+import {
+  BASE_DISC_CSS_PX,
+  BOARD_DOT_WIDTH_RATIO,
+  clamp,
+  clampCameraToBounds,
+  computeFitScale,
+  DRAG_BROADCAST_INTERVAL_MS,
+  getDefaultPlayerPos,
+  getDeterministicColor,
+  getInitials,
+  getMaxStageWidth,
+  MAX_RELATIVE_ZOOM,
+  normalizeMapState
+} from './mapMath';
 import './RoomMapView.css';
-
-const PLAYER_COLORS = [
-  '#ef4444',
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#a855f7',
-  '#06b6d4',
-  '#ec4899',
-  '#f97316',
-  '#84cc16',
-  '#6366f1',
-  '#14b8a6',
-  '#e11d48'
-];
-
-const MARKER_PRESETS = [
-  { icon: '👾', label: 'Criatura', color: '#a855f7' },
-  { icon: '👤', label: 'Ilusão', color: '#06b6d4' },
-  { icon: '🔫', label: 'Torreta', color: '#f59e0b' },
-  { icon: '💣', label: 'Bomba', color: '#ef4444' },
-  { icon: '🌀', label: 'Portal', color: '#3b82f6' }
-];
-
-const MAX_RELATIVE_ZOOM = 5.5;
-const DRAG_BROADCAST_INTERVAL_MS = 75;
-const BOARD_DOT_WIDTH_RATIO = 0.0115;
-const BASE_DISC_CSS_PX = 24;
-
-// Limita a camada CSS para evitar estouro de memória de textura (quadrados pretos) em GPUs mobile
-function getMaxStageWidth() {
-  if (typeof window === 'undefined') return 1440;
-  const isCompactDevice = window.innerWidth <= 900 || (window.devicePixelRatio || 1) >= 2.5;
-  return isCompactDevice ? 1024 : 1600;
-}
-
-function clamp(val, min, max) {
-  return Math.max(min, Math.min(max, val));
-}
-
-function getDeterministicColor(id = '') {
-  const str = String(id);
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash * 31 + str.charCodeAt(i)) | 0;
-  }
-  return PLAYER_COLORS[Math.abs(hash) % PLAYER_COLORS.length];
-}
-
-function getInitials(name = '') {
-  const clean = String(name).trim();
-  if (!clean) return '?';
-  const parts = clean.split(/\s+/);
-  return parts.length >= 2 ? `${parts[0][0]}${parts[1][0]}`.toUpperCase() : clean.slice(0, 2).toUpperCase();
-}
-
-function normalizeMapState(raw) {
-  return {
-    players: raw?.players && typeof raw.players === 'object' ? raw.players : {},
-    markers: Array.isArray(raw?.markers) ? raw.markers : []
-  };
-}
-
-function getEffectiveBoardSize({ boardSize, rotation }) {
-  const isSideways = rotation % 180 !== 0;
-  return {
-    width: isSideways ? boardSize.height : boardSize.width,
-    height: isSideways ? boardSize.width : boardSize.height
-  };
-}
-
-function computeFitScale({ viewportWidth, viewportHeight, boardSize, rotation }) {
-  if (!viewportWidth || !viewportHeight || !boardSize.width || !boardSize.height) {
-    return 0.5;
-  }
-  const { width, height } = getEffectiveBoardSize({ boardSize, rotation });
-  return clamp(Math.min(viewportWidth / width, viewportHeight / height), 0.15, 2.5);
-}
-
-function clampCameraToBounds({ tx, ty, scale, rotation }, { viewportWidth, viewportHeight, boardSize }) {
-  const fitScale = computeFitScale({ viewportWidth, viewportHeight, boardSize, rotation });
-  const maxScale = Math.max(fitScale * MAX_RELATIVE_ZOOM, 2.4);
-  const clampedScale = clamp(scale, fitScale, maxScale);
-
-  const { width: effWidth, height: effHeight } = getEffectiveBoardSize({ boardSize, rotation });
-  const maxTx = Math.max(0, (effWidth * clampedScale - viewportWidth) / 2);
-  const maxTy = Math.max(0, (effHeight * clampedScale - viewportHeight) / 2);
-
-  return {
-    tx: clamp(tx, -maxTx, maxTx),
-    ty: clamp(ty, -maxTy, maxTy),
-    scale: clampedScale,
-    rotation,
-    fitScale
-  };
-}
-
-function getDefaultPlayerPos(idx, total) {
-  const angle = (idx / Math.max(total, 1)) * Math.PI * 2;
-  return {
-    x: Number((50 + Math.cos(angle) * 4.5).toFixed(2)),
-    y: Number((50 + Math.sin(angle) * 4.5).toFixed(2))
-  };
-}
-
-// ==================== SUBCOMPONENTES MEMOIZADOS ====================
-
-const MapIcon = memo(({ name }) => {
-  const props = {
-    width: 16,
-    height: 16,
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    strokeWidth: 2,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round',
-    'aria-hidden': true
-  };
-
-  switch (name) {
-    case 'minus':
-      return (
-        <svg {...props}>
-          <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-      );
-    case 'plus':
-      return (
-        <svg {...props}>
-          <line x1="12" y1="5" x2="12" y2="19" />
-          <line x1="5" y1="12" x2="19" y2="12" />
-        </svg>
-      );
-    case 'rotate':
-      return (
-        <svg {...props}>
-          <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-          <polyline points="21 3 21 9 15 9" />
-        </svg>
-      );
-    case 'focusMe':
-      return (
-        <svg {...props}>
-          <circle cx="12" cy="12" r="7" />
-          <circle cx="12" cy="12" r="2" fill="currentColor" />
-          <line x1="12" y1="2" x2="12" y2="5" />
-          <line x1="12" y1="19" x2="12" y2="22" />
-          <line x1="2" y1="12" x2="5" y2="12" />
-          <line x1="19" y1="12" x2="22" y2="12" />
-        </svg>
-      );
-    case 'lock':
-      return (
-        <svg {...props}>
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-        </svg>
-      );
-    case 'unlock':
-      return (
-        <svg {...props}>
-          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-          <path d="M7 11V7a5 5 0 0 1 9.9-1" />
-        </svg>
-      );
-    case 'pinPlus':
-      return (
-        <svg {...props}>
-          <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
-          <line x1="12" y1="7" x2="12" y2="13" />
-          <line x1="9" y1="10" x2="15" y2="10" />
-        </svg>
-      );
-    case 'expand':
-      return (
-        <svg {...props}>
-          <polyline points="15 3 21 3 21 9" />
-          <polyline points="9 21 3 21 3 15" />
-          <line x1="21" y1="3" x2="14" y2="10" />
-          <line x1="3" y1="21" x2="10" y2="14" />
-        </svg>
-      );
-    case 'shrink':
-      return (
-        <svg {...props}>
-          <polyline points="4 14 10 14 10 20" />
-          <polyline points="20 10 14 10 14 4" />
-          <line x1="14" y1="10" x2="21" y2="3" />
-          <line x1="3" y1="21" x2="10" y2="14" />
-        </svg>
-      );
-    case 'more':
-      return (
-        <svg {...props}>
-          <circle cx="5" cy="12" r="1.5" fill="currentColor" />
-          <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-          <circle cx="19" cy="12" r="1.5" fill="currentColor" />
-        </svg>
-      );
-    default:
-      return null;
-  }
-});
-
-MapIcon.displayName = 'MapIcon';
-
-const MapToken = memo(
-  ({
-    kind,
-    id,
-    x,
-    y,
-    color,
-    symbol,
-    label,
-    title,
-    showLabel,
-    isMe,
-    isDead,
-    isLocked,
-    isSelected,
-    isDragging,
-    isPinged,
-    movingBy,
-    onPointerDown,
-    onPointerMove,
-    onPointerUp,
-    onRemove
-  }) => {
-    const className = [
-      'map-token',
-      kind === 'marker' ? 'map-token-marker' : '',
-      isMe ? 'is-me' : '',
-      isDead ? 'is-dead' : '',
-      isLocked ? 'is-locked' : '',
-      isSelected ? 'is-selected' : '',
-      isDragging ? 'is-dragging' : '',
-      isPinged ? 'is-pinged' : '',
-      movingBy ? 'is-remote-moving' : ''
-    ]
-      .filter(Boolean)
-      .join(' ');
-
-    return (
-      <div
-        className={className}
-        style={{ left: `${x}%`, top: `${y}%` }}
-        title={title}
-        onPointerDown={(e) => onPointerDown(e, kind, id, x, y)}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-      >
-        {movingBy && <span className="map-token-mover">✋ {movingBy}</span>}
-        {kind === 'marker' && isSelected && !isLocked && (
-          <button
-            type="button"
-            className="map-token-delete-btn"
-            aria-label={`Remover ${label}`}
-            title="Remover marcador"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => onRemove(e, id)}
-          >
-            ✕
-          </button>
-        )}
-        <div className="map-token-disc" style={{ backgroundColor: color }}>
-          {symbol}
-        </div>
-        {showLabel && <span className="map-token-label">{label}</span>}
-      </div>
-    );
-  }
-);
-
-MapToken.displayName = 'MapToken';
 
 const DOCK_BTN_CLASS =
   'h-8 min-w-8 px-1.5 rounded-lg border-0 bg-transparent text-slate-200 inline-flex items-center justify-center hover:bg-white/15 hover:text-white transition-colors';
@@ -299,18 +38,26 @@ const RoomMapView = ({
   onShowToast: onShowToastProp,
   isActive = true,
   fillContainer = false,
-  imageUrl = '/MapBoard.webp'
+  imageUrl = null
 }) => {
-  const ctx = useRoomContext();
-  const roomId = roomIdProp ?? ctx?.roomId;
-  const players = playersProp ?? ctx?.players ?? [];
-  const currentPlayer = currentPlayerProp ?? ctx?.currentPlayerData;
-  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (ctx?.matchStatus ?? null);
+  const effectiveImageUrl = useMemo(() => {
+    if (imageUrl) return imageUrl;
+    if (typeof window !== 'undefined' && window.innerWidth <= 900) {
+      return '/MapBoard-mobile.webp';
+    }
+    return '/MapBoard.webp';
+  }, [imageUrl]);
+  const staticCtx = useRoomStatic();
+  const liveCtx = useRoomLive();
+  const roomId = roomIdProp ?? staticCtx?.roomId;
+  const players = playersProp ?? liveCtx?.players ?? [];
+  const currentPlayer = currentPlayerProp ?? liveCtx?.currentPlayerData;
+  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (liveCtx?.matchStatus ?? null);
   const matchStartedAt =
-    matchStartedAtProp !== undefined ? matchStartedAtProp : (ctx?.roomData?.match_started_at ?? null);
-  const roomRealtime = roomRealtimeProp ?? ctx?.roomRealtime;
-  const isMaster = isMasterProp !== undefined ? isMasterProp : (ctx?.isMaster ?? false);
-  const onShowToast = onShowToastProp ?? ctx?.showToast;
+    matchStartedAtProp !== undefined ? matchStartedAtProp : (liveCtx?.roomData?.match_started_at ?? null);
+  const roomRealtime = roomRealtimeProp ?? staticCtx?.roomRealtime;
+  const isMaster = isMasterProp !== undefined ? isMasterProp : (liveCtx?.isMaster ?? false);
+  const onShowToast = onShowToastProp ?? staticCtx?.showToast;
 
   const viewportRef = useRef(null);
   const stageRef = useRef(null);
@@ -339,6 +86,8 @@ const RoomMapView = ({
   const [newMarkerColor, setNewMarkerColor] = useState('#a855f7');
 
   const [mapState, setMapState] = useState({ players: {}, markers: [] });
+  const mapStateRef = useRef(mapState);
+  mapStateRef.current = mapState;
   const draggingRef = useRef(null);
   const [draggingKey, setDraggingKey] = useState(null);
   const lastDragBcastRef = useRef(0);
@@ -369,6 +118,9 @@ const RoomMapView = ({
   useEffect(() => {
     if (isActive) {
       loadMapState();
+    } else {
+      setIsExpanded(false);
+      setShowMoreMenu(false);
     }
   }, [isActive, loadMapState]);
 
@@ -431,6 +183,8 @@ const RoomMapView = ({
       if (!payload?.action) return;
 
       if (payload.action === 'move_player' && payload.playerId) {
+        const drag = draggingRef.current;
+        if (drag && drag.kind === 'player' && drag.id === payload.playerId) return;
         const key = `player:${payload.playerId}`;
         if (payload.isFinal) clearRemoteMover(key);
         else if (payload.moverName) registerRemoteMover(key, payload.moverName);
@@ -442,6 +196,8 @@ const RoomMapView = ({
           }
         }));
       } else if (payload.action === 'move_marker' && payload.id) {
+        const drag = draggingRef.current;
+        if (drag && drag.kind === 'marker' && drag.id === payload.id) return;
         const key = `marker:${payload.id}`;
         if (payload.isFinal) clearRemoteMover(key);
         else if (payload.moverName) registerRemoteMover(key, payload.moverName);
@@ -450,7 +206,32 @@ const RoomMapView = ({
           markers: prev.markers.map((m) => (m.id === payload.id ? { ...m, x: payload.x, y: payload.y } : m))
         }));
       } else if (payload.action === 'full_state' && payload.mapState) {
-        setMapState(normalizeMapState(payload.mapState));
+        const drag = draggingRef.current;
+        const normalized = normalizeMapState(payload.mapState);
+        if (!drag) {
+          setMapState(normalized);
+        } else {
+          setMapState((prev) => {
+            if (drag.kind === 'player' && prev.players[drag.id]) {
+              return {
+                ...normalized,
+                players: { ...normalized.players, [drag.id]: prev.players[drag.id] }
+              };
+            }
+            if (drag.kind === 'marker') {
+              const prevMarker = prev.markers.find((m) => m.id === drag.id);
+              if (prevMarker) {
+                return {
+                  ...normalized,
+                  markers: normalized.markers.map((m) =>
+                    m.id === drag.id ? { ...m, x: prevMarker.x, y: prevMarker.y } : m
+                  )
+                };
+              }
+            }
+            return normalized;
+          });
+        }
       } else if (payload.action === 'reconnected') {
         loadMapState();
       }
@@ -512,9 +293,11 @@ const RoomMapView = ({
     [applyCamera]
   );
 
+  const layoutModeKey = `${isActive ? 1 : 0}-${fillContainer ? 1 : 0}-${isExpanded ? 1 : 0}`;
+
   // Reajusta quando o mapa fica visível ou muda entre Tela Cheia / Dividido
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive || !layoutModeKey) return;
     const raf = requestAnimationFrame(() => {
       const prev = cameraRef.current;
       const wasAtMin = prev.fitScale > 0 && prev.scale <= prev.fitScale * 1.03;
@@ -522,7 +305,7 @@ const RoomMapView = ({
       else applyCamera(prev);
     });
     return () => cancelAnimationFrame(raf);
-  }, [isActive, fillContainer, isExpanded, applyCamera, fitMapToViewport]);
+  }, [isActive, layoutModeKey, applyCamera, fitMapToViewport]);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -546,14 +329,17 @@ const RoomMapView = ({
     return () => window.removeEventListener('resize', syncViewportResize);
   }, [applyCamera, fitMapToViewport]);
 
-  useEffect(() => {
-    if (!isExpanded || showAddMarker || showResetConfirm) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') setIsExpanded(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isExpanded, showAddMarker, showResetConfirm]);
+  const closeExpanded = useCallback(() => {
+    setShowMoreMenu(false);
+    setIsExpanded(false);
+  }, []);
+
+  const closeMoreMenu = useCallback(() => {
+    setShowMoreMenu(false);
+  }, []);
+
+  useEscapeKey(isExpanded && !showAddMarker && !showResetConfirm, closeExpanded);
+  useEscapeKey(showMoreMenu, closeMoreMenu);
 
   const handleImageLoad = useCallback(
     (e) => {
@@ -930,6 +716,32 @@ const RoomMapView = ({
     [roomId, roomRealtime, onShowToast]
   );
 
+  const handleTokenPointerCancel = useCallback(
+    (e) => {
+      const drag = draggingRef.current;
+      if (!drag || drag.pointerId !== e.pointerId) return;
+      e.stopPropagation();
+
+      if (drag.el) {
+        drag.el.style.left = `${drag.startX}%`;
+        drag.el.style.top = `${drag.startY}%`;
+      }
+
+      if (drag.moved) {
+        const action = drag.kind === 'player' ? 'move_player' : 'move_marker';
+        const payload =
+          drag.kind === 'player'
+            ? { playerId: drag.id, x: drag.startX, y: drag.startY }
+            : { id: drag.id, x: drag.startX, y: drag.startY };
+        roomRealtime?.sendMapBroadcast?.({ action, ...payload, isFinal: true });
+      }
+
+      draggingRef.current = null;
+      setDraggingKey(null);
+    },
+    [roomRealtime]
+  );
+
   // ==================== MARCADORES & LIMPEZA (ANFITRIÃO) ====================
 
   const handleCreateMarker = useCallback(
@@ -951,7 +763,11 @@ const RoomMapView = ({
       if (res.success && res.mapState) {
         setMapState(normalizeMapState(res.mapState));
         roomRealtime?.sendMapBroadcast?.({ action: 'full_state', mapState: res.mapState });
-        onShowToast?.(`Marcador "${payload.label}" adicionado no centro do mapa!`, 'info');
+        onShowToast?.(
+          `Marcador "${payload.label}" adicionado no centro! Arraste para mover ou toque nele para remover.`,
+          'info',
+          5000
+        );
       } else {
         onShowToast?.(res.error || 'Erro ao adicionar marcador', 'error');
       }
@@ -963,15 +779,42 @@ const RoomMapView = ({
     async (e, markerId) => {
       e.stopPropagation();
       setSelectedMarkerId(null);
+      const removedMarker = mapStateRef.current.markers.find((m) => m.id === markerId) || null;
       const res = await RoomService.updateRoomMapState(roomId, 'remove_marker', { id: markerId });
       if (res.success && res.mapState) {
         setMapState(normalizeMapState(res.mapState));
         roomRealtime?.sendMapBroadcast?.({ action: 'full_state', mapState: res.mapState });
+
+        if (removedMarker && onShowToast) {
+          const restorePayload = {
+            id: removedMarker.id,
+            label: removedMarker.label || 'Marcador',
+            icon: removedMarker.icon || '📍',
+            color: removedMarker.color || '#f59e0b',
+            x: removedMarker.x ?? 50,
+            y: removedMarker.y ?? 50,
+            ownerId: removedMarker.ownerId ?? currentPlayer?.id ?? null
+          };
+          onShowToast(`Marcador "${restorePayload.label}" removido.`, 'info', 5500, {
+            action: {
+              label: '↩️ Desfazer',
+              onClick: async () => {
+                const undoRes = await RoomService.updateRoomMapState(roomId, 'add_marker', restorePayload);
+                if (undoRes.success && undoRes.mapState) {
+                  setMapState(normalizeMapState(undoRes.mapState));
+                  roomRealtime?.sendMapBroadcast?.({ action: 'full_state', mapState: undoRes.mapState });
+                } else {
+                  onShowToast(undoRes.error || 'Não foi possível restaurar o marcador.', 'error');
+                }
+              }
+            }
+          });
+        }
       } else {
         onShowToast?.(res.error || 'Erro ao remover marcador', 'error');
       }
     },
-    [roomId, roomRealtime, onShowToast]
+    [roomId, currentPlayer?.id, roomRealtime, onShowToast]
   );
 
   const handleConfirmResetMap = useCallback(async () => {
@@ -989,9 +832,9 @@ const RoomMapView = ({
   const stopControlsPointer = useCallback((e) => e.stopPropagation(), []);
 
   const viewportSizeClass = isExpanded
-    ? 'fixed inset-0 w-screen h-dvh rounded-none border-0 z-[30]'
+    ? 'fixed inset-0 w-screen h-dvh rounded-none border-0 z-30'
     : fillContainer
-    ? 'w-full h-full min-h-[220px] rounded-xl border border-kod-border'
+    ? 'w-full h-full min-h-55 rounded-xl border border-kod-border'
     : 'map-viewport-normal rounded-xl border border-kod-border';
 
   return (
@@ -1102,6 +945,7 @@ const RoomMapView = ({
                   : 'Travar pinos (move apenas a câmera)'
               }
               aria-label={pinsLocked ? 'Destravar pinos' : 'Travar pinos'}
+              aria-pressed={pinsLocked}
             >
               <MapIcon name={pinsLocked ? 'lock' : 'unlock'} />
             </button>
@@ -1140,6 +984,8 @@ const RoomMapView = ({
               onClick={() => setShowMoreMenu((prev) => !prev)}
               title="Mais opções"
               aria-label="Mais opções do mapa"
+              aria-expanded={showMoreMenu}
+              aria-haspopup="menu"
             >
               <MapIcon name="more" />
             </button>
@@ -1192,7 +1038,7 @@ const RoomMapView = ({
             style={{ width: `${boardSize.width}px`, height: `${boardSize.height}px` }}
           >
             <img
-              src={imageUrl}
+              src={effectiveImageUrl}
               alt="Mapa Kill or Die"
               className="map-board-image"
               draggable={false}
@@ -1231,6 +1077,7 @@ const RoomMapView = ({
                     onPointerDown={handleTokenPointerDown}
                     onPointerMove={handleTokenPointerMove}
                     onPointerUp={handleTokenPointerUp}
+                    onPointerCancel={handleTokenPointerCancel}
                   />
                 );
               })}
@@ -1259,6 +1106,7 @@ const RoomMapView = ({
                     onPointerDown={handleTokenPointerDown}
                     onPointerMove={handleTokenPointerMove}
                     onPointerUp={handleTokenPointerUp}
+                    onPointerCancel={handleTokenPointerCancel}
                     onRemove={handleRemoveMarker}
                   />
                 );
@@ -1269,104 +1117,17 @@ const RoomMapView = ({
       </div>
 
       {/* Modal: Adicionar Marcador Extra */}
-      <BaseModal
+      <AddMarkerModal
         show={showAddMarker}
         onClose={() => setShowAddMarker(false)}
-        title="📍 Novo Marcador no Mapa"
-        subtitle="Use para monstros, ilusões, torretas, bombas ou portais"
-        borderVariant="success"
-        maxWidth="420px"
-        footer={
-          <>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-secondary"
-              onClick={() => setShowAddMarker(false)}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="add-map-marker-form"
-              className="kod-btn kod-btn-sm kod-btn-success font-bold px-3"
-            >
-              ➕ Adicionar
-            </button>
-          </>
-        }
-      >
-        <form id="add-map-marker-form" onSubmit={handleCreateMarker} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-kod-main mb-1.5">Atalhos rápidos</label>
-            <div className="flex flex-wrap gap-1.5">
-              {MARKER_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  className="kod-btn kod-btn-sm kod-btn-outline text-xs"
-                  onClick={() => {
-                    setNewMarkerIcon(preset.icon);
-                    setNewMarkerLabel(preset.label);
-                    setNewMarkerColor(preset.color);
-                  }}
-                >
-                  {preset.icon} {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            <div>
-              <label htmlFor="marker-icon-input" className="block text-xs font-semibold text-kod-main mb-1">
-                Ícone
-              </label>
-              <input
-                id="marker-icon-input"
-                type="text"
-                className="kod-input py-1.5 text-center"
-                value={newMarkerIcon}
-                onChange={(e) => setNewMarkerIcon(e.target.value)}
-                maxLength={4}
-              />
-            </div>
-            <div className="col-span-3">
-              <label htmlFor="marker-label-input" className="block text-xs font-semibold text-kod-main mb-1">
-                Nome do Marcador
-              </label>
-              <input
-                id="marker-label-input"
-                type="text"
-                className="kod-input py-1.5"
-                value={newMarkerLabel}
-                onChange={(e) => setNewMarkerLabel(e.target.value)}
-                placeholder="Ex: Zumbi 1, Torreta..."
-                maxLength={30}
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-kod-main mb-1.5">Cor</label>
-            <div className="flex flex-wrap gap-2">
-              {PLAYER_COLORS.slice(0, 8).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setNewMarkerColor(c)}
-                  aria-label={`Cor ${c}`}
-                  className="w-7 h-7 rounded-full cursor-pointer transition-transform hover:scale-105"
-                  style={{
-                    backgroundColor: c,
-                    border: newMarkerColor === c ? '3px solid #ffffff' : '1px solid rgba(255,255,255,0.3)'
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-        </form>
-      </BaseModal>
+        onSubmit={handleCreateMarker}
+        markerIcon={newMarkerIcon}
+        onChangeIcon={setNewMarkerIcon}
+        markerLabel={newMarkerLabel}
+        onChangeLabel={setNewMarkerLabel}
+        markerColor={newMarkerColor}
+        onChangeColor={setNewMarkerColor}
+      />
 
       <ConfirmModal
         show={showResetConfirm}

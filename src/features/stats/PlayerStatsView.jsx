@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import authService from '../../services/authService';
 import { statsService } from '../../services/statsService';
 import { validatePlayerName } from '../../utils/validation';
@@ -35,11 +35,14 @@ const PlayerStatsView = ({
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState('');
 
-  useEffect(() => {
+  const profileIdentity = `${profile.user_id ?? ''}:${profile.display_name ?? ''}`;
+  const [lastProfileIdentity, setLastProfileIdentity] = useState(profileIdentity);
+  if (profileIdentity !== lastProfileIdentity) {
+    setLastProfileIdentity(profileIdentity);
     setNewDisplayName(profile.display_name || '');
     setEditingName(false);
     setNameError('');
-  }, [profile.user_id, profile.display_name]);
+  }
 
   const handleSaveName = async (e) => {
     e?.preventDefault();
@@ -101,7 +104,7 @@ const PlayerStatsView = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="text"
-                    className="kod-input py-1 text-sm max-w-[240px]"
+                    className="kod-input py-1 text-sm max-w-60"
                     value={newDisplayName}
                     onChange={(e) => {
                       setNewDisplayName(e.target.value);

@@ -1,3 +1,5 @@
+import { supabase } from '../config/supabaseClient';
+
 // Chaves para localStorage
 const STORAGE_KEYS = {
   CURRENT_PLAYER: 'killOrDie_currentPlayer',
@@ -8,16 +10,6 @@ const STORAGE_KEYS = {
 
 // Usar sessionStorage para controlar sessão por aba (não compartilhado entre abas)
 const SESSION_STORAGE_KEY = 'killOrDie_tabSessionId';
-
-// Importar supabase para validação de sessão no servidor
-let _supabase = null;
-async function getSupabase() {
-  if (!_supabase) {
-    const mod = await import('../config/supabaseClient');
-    _supabase = mod.supabase;
-  }
-  return _supabase;
-}
 
 export class PlayerPersistence {
   // Salvar dados do jogador
@@ -60,7 +52,7 @@ export class PlayerPersistence {
 
   // Gerar ID de sessão único para cada aba (usa sessionStorage)
   static generateSessionId() {
-    const sessionId = 'session_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    const sessionId = `session_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
     sessionStorage.setItem(SESSION_STORAGE_KEY, sessionId);
     return sessionId;
   }
@@ -108,11 +100,7 @@ export class PlayerPersistence {
   // Limpar apenas o estado da aplicação (manter dados do jogador)
   static clearAppState() {
     try {
-      const hadState = localStorage.getItem(STORAGE_KEYS.APP_STATE) !== null;
       localStorage.removeItem(STORAGE_KEYS.APP_STATE);
-      
-      if (hadState) {
-      }
     } catch (error) {
       console.error('Erro ao limpar estado da aplicação:', error);
     }
@@ -120,8 +108,10 @@ export class PlayerPersistence {
 
   // Verificar se há dados salvos
   static hasPlayerData() {
-    return localStorage.getItem(STORAGE_KEYS.CURRENT_PLAYER) && 
-           localStorage.getItem(STORAGE_KEYS.CURRENT_ROOM);
+    return Boolean(
+      localStorage.getItem(STORAGE_KEYS.CURRENT_PLAYER) &&
+        localStorage.getItem(STORAGE_KEYS.CURRENT_ROOM)
+    );
   }
 
   // Atualizar apenas os dados do jogador (mantém room)
@@ -144,14 +134,11 @@ export class PlayerPersistence {
       if (!data) return false;
       
       // Verificar se tem campos obrigatórios
-      const hasRequiredPlayerFields = data.player && 
-                                     data.player.id && 
-                                     data.player.name && 
-                                     data.player.room_id;
-                                     
-      const hasRequiredRoomFields = data.room && 
-                                   data.room.id && 
-                                   data.room.name;
+      const hasRequiredPlayerFields = Boolean(
+        data.player?.id && data.player?.name && data.player?.room_id
+      );
+
+      const hasRequiredRoomFields = Boolean(data.room?.id && data.room?.name);
       
       const isValid = hasRequiredPlayerFields && 
                      hasRequiredRoomFields && 
@@ -175,11 +162,16 @@ export class PlayerPersistence {
   static async validateSessionWithServer() {
     try {
       const data = this.getPlayerData();
-      if (!data || !data.player?.id) return false;
+      if (!data?.player?.id) return false;
 
-      const supabase = await getSupabase();
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session }
+      } = await supabase.auth.getSession();
       const user = session?.user || null;
+
+      if (!user) {
+        return false;
+      }
 
       // Verificar se o player no banco ainda existe
       const { data: player, error } = await supabase
@@ -201,9 +193,9 @@ export class PlayerPersistence {
         return false;
       }
 
-      // Se autenticado, verificar se o player pertence a este usuário
-      if (user && player.user_id && player.user_id !== user.id) {
-        console.warn('Sessão inválida: jogador pertence a outro usuário');
+      // Verifica se pertence ao usuário autenticado e à sala salva
+      if (player.user_id !== user.id || String(player.room_id) !== String(data.room?.id)) {
+        console.warn('Sessão inválida: jogador não corresponde ao usuário ou sala');
         this.clearPlayerData();
         return false;
       }

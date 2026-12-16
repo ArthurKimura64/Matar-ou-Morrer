@@ -1,5 +1,5 @@
-import React, { memo, useMemo, useState } from 'react';
-import { useRoomContext } from '../../context/RoomContext';
+import { memo, useMemo, useState } from 'react';
+import { useRoomLive, useRoomStatic } from '../../context/RoomContext';
 import { Utils } from '../../utils/cardFormatter';
 import { getCategoryStyle } from '../../utils/categoryStyles';
 import { buildDefinitionsIndex } from '../../utils/playerStateCodec';
@@ -97,11 +97,12 @@ const TableCards = ({
   onSelectSidebar = null,
   drawerCounts = {}
 }) => {
-  const ctx = useRoomContext();
-  const players = playersProp ?? ctx?.players ?? [];
-  const currentPlayerId = currentPlayerIdProp ?? ctx?.currentPlayerId ?? null;
-  const gameData = gameDataProp ?? ctx?.gameData ?? {};
-  const localization = localizationProp ?? ctx?.localization ?? {};
+  const staticCtx = useRoomStatic();
+  const liveCtx = useRoomLive();
+  const players = playersProp ?? liveCtx?.players ?? [];
+  const currentPlayerId = currentPlayerIdProp ?? staticCtx?.currentPlayerId ?? null;
+  const gameData = gameDataProp ?? staticCtx?.gameData ?? {};
+  const localization = localizationProp ?? staticCtx?.localization ?? {};
 
   const [isOpenLocal, setIsOpenLocal] = useState(false);
   const isOpen = isOpenProp !== undefined ? isOpenProp : isOpenLocal;
@@ -238,7 +239,7 @@ const TableCards = ({
                           <div className="font-bold text-xs text-kod-info mb-1">{cardInfo.subtitle}</div>
                         )}
                         <div
-                          className="text-xs sm:text-sm text-kod-main leading-relaxed break-words"
+                          className="text-xs sm:text-sm text-kod-main leading-relaxed wrap-break-word"
                           dangerouslySetInnerHTML={{
                             __html: sanitizeHtml(cardInfo.description)
                           }}

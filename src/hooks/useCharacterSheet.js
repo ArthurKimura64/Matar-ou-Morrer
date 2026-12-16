@@ -242,45 +242,40 @@ export const useCharacterSheet = ({
     [actor]
   );
 
-  const usedItemsKey = Array.isArray(currentPlayer?.used_items) ? currentPlayer.used_items.join(',') : '';
+  const usedItemsKey = Array.isArray(currentPlayer?.used_items) ? JSON.stringify(currentPlayer.used_items) : null;
   const unlockedItemsKey = Array.isArray(currentPlayer?.unlocked_items)
-    ? currentPlayer.unlocked_items.join(',')
-    : '';
+    ? JSON.stringify(currentPlayer.unlocked_items)
+    : null;
   const exposedCardsKey = Array.isArray(currentPlayer?.exposed_cards)
-    ? currentPlayer.exposed_cards.join(',')
-    : '';
+    ? JSON.stringify(currentPlayer.exposed_cards)
+    : null;
 
   useEffect(() => {
-    if (Array.isArray(currentPlayer?.used_items)) {
-      const next = new Set(currentPlayer.used_items);
-      usedItemsRef.current = next;
-      setUsedItems(next);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (usedItemsKey === null) return;
+    const next = new Set(JSON.parse(usedItemsKey));
+    usedItemsRef.current = next;
+    setUsedItems(next);
   }, [usedItemsKey]);
 
   useEffect(() => {
-    if (Array.isArray(currentPlayer?.unlocked_items)) {
-      const next = new Set(currentPlayer.unlocked_items);
-      unlockedItemsRef.current = next;
-      setUnlockedItems(next);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (unlockedItemsKey === null) return;
+    const next = new Set(JSON.parse(unlockedItemsKey));
+    unlockedItemsRef.current = next;
+    setUnlockedItems(next);
   }, [unlockedItemsKey]);
 
   useEffect(() => {
-    if (Array.isArray(currentPlayer?.exposed_cards)) {
-      const next = new Set(currentPlayer.exposed_cards);
-      exposedCardsRef.current = next;
-      setExposedCards(next);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (exposedCardsKey === null) return;
+    const next = new Set(JSON.parse(exposedCardsKey));
+    exposedCardsRef.current = next;
+    setExposedCards(next);
   }, [exposedCardsKey]);
 
-  const privateNotesKey = JSON.stringify(currentPlayer?._privateNotes || {});
+  const privateNotesKey = currentPlayer?._privateNotes ? JSON.stringify(currentPlayer._privateNotes) : null;
 
   useEffect(() => {
-    const incomingNotes = currentPlayer?._privateNotes;
+    if (!privateNotesKey) return;
+    const incomingNotes = JSON.parse(privateNotesKey);
     if (!incomingNotes || Object.keys(incomingNotes).length === 0) return;
 
     setAdditionalCounters((prev) => {
@@ -291,14 +286,15 @@ export const useCharacterSheet = ({
         _notes: { ...(prev?._notes || {}), ...incomingNotes }
       };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [privateNotesKey]);
 
+  const savedCopycatAssignments = currentPlayer?.selections?.copycatAssignments;
+
   useEffect(() => {
-    if (currentPlayer?.selections?.copycatAssignments) {
-      setCopycatAssignments(currentPlayer.selections.copycatAssignments);
+    if (savedCopycatAssignments) {
+      setCopycatAssignments(savedCopycatAssignments);
     }
-  }, [currentPlayer?.id, currentPlayer?.selections?.copycatAssignments]);
+  }, [savedCopycatAssignments]);
 
   useEffect(() => {
     if (!actor?.ID) return;
@@ -499,8 +495,17 @@ export const useCharacterSheet = ({
         setAdditionalCounters(defaultAdditionalCounters);
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actor?.ID, currentPlayer?.id, initialCounters]);
+  }, [
+    actor,
+    selections,
+    currentPlayer,
+    initialCounters,
+    localization,
+    gameData,
+    onPlayerPatch,
+    updatePublicFields,
+    vlast.restoreConvertedPowers
+  ]);
 
   const handleDeathUnlock = useCallback(
     async (newKillCount, previousKills) => {
@@ -533,12 +538,18 @@ export const useCharacterSheet = ({
 
   const hasSyncedInitialKillsRef = useRef(isSoloMode);
   const prevKillCountRef = useRef(killCount);
+  const soloKillsRef = useRef(soloKills);
+  soloKillsRef.current = soloKills;
+
+  const sheetSessionKey = `${actor?.ID || 'none'}_${currentPlayer?.id || 'solo'}_${isSoloMode ? '1' : '0'}`;
+  const prevSheetSessionKeyRef = useRef(null);
 
   useEffect(() => {
+    if (prevSheetSessionKeyRef.current === sheetSessionKey) return;
+    prevSheetSessionKeyRef.current = sheetSessionKey;
     hasSyncedInitialKillsRef.current = isSoloMode;
-    prevKillCountRef.current = isSoloMode ? soloKills : 0;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actor?.ID, currentPlayer?.id, isSoloMode]);
+    prevKillCountRef.current = isSoloMode ? soloKillsRef.current : 0;
+  }, [sheetSessionKey, isSoloMode]);
 
   useEffect(() => {
     if (!isSoloMode && !hasSyncedInitialKillsRef.current) {

@@ -1,4 +1,3 @@
-import React from 'react';
 import WeaponSelectorList from './WeaponSelectorList';
 
 const CombatSetupView = ({

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 
 export const isVlastActor = (actor, localization = {}) => {
   if (!actor) return false;
@@ -25,15 +25,13 @@ export const useVlastPowerConversion = ({
   currentPlayerIdRef.current = currentPlayer?.id;
 
   const savedConvertedList = currentPlayer?.selections?.convertedPowers;
-  const savedConvertedKey = Array.isArray(savedConvertedList) ? savedConvertedList.join(',') : '';
+  const savedConvertedKey = Array.isArray(savedConvertedList) ? JSON.stringify(savedConvertedList) : null;
 
   useEffect(() => {
-    if (Array.isArray(savedConvertedList)) {
-      const next = new Set(savedConvertedList);
-      convertedPowersRef.current = next;
-      setConvertedPowers(next);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (savedConvertedKey === null) return;
+    const next = new Set(JSON.parse(savedConvertedKey));
+    convertedPowersRef.current = next;
+    setConvertedPowers(next);
   }, [savedConvertedKey]);
 
   const persistConversion = useCallback(

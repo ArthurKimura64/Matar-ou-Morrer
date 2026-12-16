@@ -1,6 +1,8 @@
 const { verifyAdmin, getServiceClient } = require("./_middleware")
 
 module.exports = async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store")
+
   // Apenas POST
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Método não permitido" })
@@ -31,7 +33,7 @@ module.exports = async function handler(req, res) {
   if (typeof displayName !== "string" || displayName.trim().length < 2 || displayName.length > 50) {
     return res.status(400).json({ error: "Nome deve ter entre 2 e 50 caracteres" })
   }
-  const SAFE_NAME_REGEX = /^[a-zA-Z0-9\u00C0-\u017F\s\-_]+$/
+  const SAFE_NAME_REGEX = /^[a-zA-Z0-9\u00C0-\u017F \-_]+$/
   if (!SAFE_NAME_REGEX.test(displayName.trim())) {
     return res.status(400).json({ error: "Nome contém caracteres não permitidos" })
   }
@@ -53,7 +55,7 @@ module.exports = async function handler(req, res) {
     }
 
     // Registrar criação de conta no log de auditoria
-    await serviceClient.from("admin_audit_log").insert({
+    const { error: auditErr } = await serviceClient.from("admin_audit_log").insert({
       admin_user_id: auth.user.id,
       action: "create_user",
       target_user_id: data.user.id,
@@ -62,6 +64,9 @@ module.exports = async function handler(req, res) {
         email: email.trim().toLowerCase()
       }
     })
+    if (auditErr) {
+      console.warn("Falha ao registrar create_user em admin_audit_log:", auditErr.message)
+    }
 
     return res.status(201).json({
       success: true,

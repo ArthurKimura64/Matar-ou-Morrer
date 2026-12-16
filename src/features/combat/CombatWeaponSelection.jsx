@@ -17,12 +17,17 @@ const renderWithBoldName = (template, name) => {
   }
 
   const parts = safeTemplate.split('{name}');
-  return parts.map((part, idx) => (
-    <React.Fragment key={idx}>
-      {part}
-      {idx < parts.length - 1 && <strong>{safeName}</strong>}
-    </React.Fragment>
-  ));
+  let cursor = 0;
+  return parts.map((part, idx) => {
+    const segmentStart = cursor;
+    cursor += part.length + 6;
+    return (
+      <React.Fragment key={`seg-${segmentStart}`}>
+        {part}
+        {idx < parts.length - 1 && <strong>{safeName}</strong>}
+      </React.Fragment>
+    );
+  });
 };
 
 const CombatWeaponSelection = ({
@@ -174,7 +179,7 @@ const CombatWeaponSelection = ({
 
           {(isAttacker || attackerHasRolled) && (
             <CombatantCard
-              role="attacker"
+              side="attacker"
               icon="⚔️"
               name={primaryCombat.attacker_name}
               weaponName={primaryCombat.attack_data?.Name}

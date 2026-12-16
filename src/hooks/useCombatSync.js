@@ -16,6 +16,9 @@ function buildCombatSignature(rows = []) {
     .join("|")
 }
 
+const isTargetReady = (p) =>
+  p.status === "ready" || p.status === "playing" || Boolean(p.actor_id || p.character?.selections)
+
 /**
  * ============================================================================
  * HOOK DE SINCRONIZAÇÃO E AÇÕES DE COMBATE (useCombatSync.js)
@@ -79,13 +82,25 @@ export const useCombatSync = ({
   const lastCombatHashRef = useRef("")
   const combatGroupRef = useRef([])
   const knownCombatVersionsRef = useRef(new Map())
+  const endedCombatIdsRef = useRef(new Map())
   const defenseDiceDebounceRef = useRef(null)
+  const pendingDefenseSaveRef = useRef(null)
   const isRollingLockRef = useRef(false)
+  const isEndingCombatRef = useRef(false)
 
   useEffect(() => {
     return () => {
       if (defenseDiceDebounceRef.current) {
         clearTimeout(defenseDiceDebounceRef.current)
+        defenseDiceDebounceRef.current = null
+      }
+      const pending = pendingDefenseSaveRef.current
+      pendingDefenseSaveRef.current = null
+      if (pending?.combatId) {
+        CombatService.updateCombatEquipment({
+          combatId: pending.combatId,
+          defenseDices: pending.defenseDices
+        }).catch(() => {})
       }
     }
   }, [])
@@ -101,8 +116,6 @@ export const useCombatSync = ({
     () => extractPlayerWeapons(currentPlayerData, combatMode, localization),
     [currentPlayerData, combatMode, localization]
   )
-
-  const isTargetReady = (p) => p.status === "ready" || p.status === "playing" || Boolean(p.actor_id || p.character?.selections)
 
   const availableTargets = useMemo(
     () =>
@@ -173,6 +186,11 @@ export const useCombatSync = ({
         setCombat(firstCombat)
       }
     } else {
+      if (defenseDiceDebounceRef.current) {
+        clearTimeout(defenseDiceDebounceRef.current)
+        defenseDiceDebounceRef.current = null
+      }
+      pendingDefenseSaveRef.current = null
       combatGroupRef.current = []
       setCombat(null)
       setCombatGroup([])
@@ -233,6 +251,22 @@ export const useCombatSync = ({
       if (evt.type === "broadcast") {
         const payload = evt.payload
         if (payload?.action === "ended") {
+          const now = Date.now()
+          const endedIds = [
+            ...(Array.isArray(payload.combatIds) ? payload.combatIds : []),
+            ...combatGroupRef.current.map((c) => c?.id).filter(Boolean)
+          ]
+          endedIds.forEach((id) => {
+            endedCombatIdsRef.current.set(id, now)
+          })
+          endedCombatIdsRef.current.forEach((ts, id) => {
+            if (now - ts > 15000) endedCombatIdsRef.current.delete(id)
+          })
+          if (defenseDiceDebounceRef.current) {
+            clearTimeout(defenseDiceDebounceRef.current)
+            defenseDiceDebounceRef.current = null
+          }
+          pendingDefenseSaveRef.current = null
           combatLoadSeqRef.current++
           lastCombatHashRef.current = 'empty';
           knownCombatVersionsRef.current = new Map()
@@ -261,6 +295,16 @@ export const useCombatSync = ({
         }
 
         if (Array.isArray(payload?.combats)) {
+          const now = Date.now()
+          const hasRecentlyEnded = payload.combats.some((row) => {
+            if (!row?.id) return false
+            const endedAt = endedCombatIdsRef.current.get(row.id)
+            return Boolean(endedAt && now - endedAt < 15000)
+          })
+          if (hasRecentlyEnded) {
+            return
+          }
+
           const hasStaleRow = payload.combats.some((row) => {
             if (!row?.id || !row?.updated_at) return false
             const knownTs = knownCombatVersionsRef.current.get(row.id)
@@ -329,34 +373,57 @@ export const useCombatSync = ({
     }
   }, [roomId, currentPlayer?.id, roomRealtime, loadCombat, applyCombatRows])
 
+  const activeCombatIdForReset = combat?.id ?? null
+  const prevCombatIdForResetRef = useRef(activeCombatIdForReset)
+
   useEffect(() => {
-    setSelectedWeapon(null)
-  }, [combat?.id])
+    if (prevCombatIdForResetRef.current !== activeCombatIdForReset) {
+      prevCombatIdForResetRef.current = activeCombatIdForReset
+      setSelectedWeapon(null)
+    }
+  }, [activeCombatIdForReset])
+
+  const activeDefenseRow = myDefenderCombat || combat
+  const activeDefenseStatus = activeDefenseRow?.status ?? null
+  const activeDefenseAttackerId = activeDefenseRow?.attacker_id ?? null
+  const activeDefenseDefenderId = activeDefenseRow?.defender_id ?? null
+  const activeDefenseAttackerDices = activeDefenseRow?.attacker_defense_dices ?? null
+  const activeDefenseDefenderDices = activeDefenseRow?.defender_defense_dices ?? null
 
   // Inicializa dados de defesa temporários quando o combate entra em andamento
   useEffect(() => {
-    const activeRow = myDefenderCombat || combat
-    if (activeRow && activeRow.status === "in_progress" && tempDefenseDices === null) {
-      const isAttacker = activeRow.attacker_id === currentPlayer?.id
-      const isDefender = activeRow.defender_id === currentPlayer?.id
+    if (activeDefenseStatus === "in_progress") {
+      const isAttacker = activeDefenseAttackerId === currentPlayer?.id
+      const isDefender = activeDefenseDefenderId === currentPlayer?.id
 
       let initialValue = null
-      if (isAttacker && activeRow.attacker_defense_dices != null) {
-        initialValue = activeRow.attacker_defense_dices
-      } else if (isDefender && activeRow.defender_defense_dices != null) {
-        initialValue = activeRow.defender_defense_dices
+      if (isAttacker && activeDefenseAttackerDices != null) {
+        initialValue = activeDefenseAttackerDices
+      } else if (isDefender && activeDefenseDefenderDices != null) {
+        initialValue = activeDefenseDefenderDices
       }
 
       if (initialValue === null) {
-        initialValue = parseDefenseDices(currentPlayerData?.character?.actor?.NumberOfDefenseDices, 0)
+        const actor = currentPlayerData?.character?.actor
+        const modeDef = actor?.modes?.[combatMode]?.NumberOfDefenseDices
+        initialValue = parseDefenseDices(modeDef !== undefined ? modeDef : actor?.NumberOfDefenseDices, 0)
       }
-      setTempDefenseDices(parseDefenseDices(initialValue, 0))
-    } else if (!activeRow || activeRow.status === "completed" || activeRow.status === "cancelled") {
+      const resolved = parseDefenseDices(initialValue, 0)
+      setTempDefenseDices((prev) => (prev === null ? resolved : prev))
+    } else if (!activeDefenseStatus || activeDefenseStatus === "completed" || activeDefenseStatus === "cancelled") {
       setTempDefenseDices(null)
       setTempWeapon(null)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [combat?.id, combat?.status, myDefenderCombat?.id, myDefenderCombat?.status, currentPlayer?.id, currentPlayerData])
+  }, [
+    activeDefenseStatus,
+    activeDefenseAttackerId,
+    activeDefenseDefenderId,
+    activeDefenseAttackerDices,
+    activeDefenseDefenderDices,
+    currentPlayer?.id,
+    currentPlayerData,
+    combatMode
+  ])
 
   const getCurrentDefenseDices = useCallback(() => {
     if (tempDefenseDices !== null) return parseDefenseDices(tempDefenseDices, 0)
@@ -393,18 +460,26 @@ export const useCombatSync = ({
       if (!isAttacker && !isDefender) return
 
       const targetCombatId = isDefender ? myDefenderCombat?.id || combat?.id : combat?.id
+      if (!targetCombatId) return
+
+      pendingDefenseSaveRef.current = { combatId: targetCombatId, defenseDices: safeVal }
 
       defenseDiceDebounceRef.current = setTimeout(async () => {
-        if (!targetCombatId) return
-        const res = await CombatService.updateCombatEquipment({
-          combatId: targetCombatId,
-          defenseDices: safeVal
-        })
-        if (!res.success) {
-          showToast(res.error, "error")
-          return
+        defenseDiceDebounceRef.current = null
+        pendingDefenseSaveRef.current = null
+        try {
+          const res = await CombatService.updateCombatEquipment({
+            combatId: targetCombatId,
+            defenseDices: safeVal
+          })
+          if (!res.success) {
+            showToast(res.error, "error")
+            return
+          }
+          await syncAndBroadcast()
+        } catch (err) {
+          showToast(err?.message || "Erro ao atualizar dados de defesa", "error")
         }
-        await syncAndBroadcast()
       }, 200)
     },
     [combat?.id, combat?.attacker_id, combat?.defender_id, myDefenderCombat, currentPlayer?.id, showToast, syncAndBroadcast]
@@ -502,8 +577,8 @@ export const useCombatSync = ({
 
   const handleRollDice = useCallback(
     async (targetCombat = null) => {
-      const activeCombat = targetCombat && targetCombat.id ? targetCombat : myDefenderCombat || combat
-      if (!activeCombat || rolling || isRollingLockRef.current) return
+      const activeCombat = targetCombat?.id ? targetCombat : myDefenderCombat || combat
+      if (!activeCombat || !currentPlayer?.id || rolling || isRollingLockRef.current) return
 
       const isAttacker = currentPlayer.id === activeCombat.attacker_id
       const isEarlyMultiAttack = Boolean(activeCombat.combat_group_id) && isAttacker && activeCombat.combat_phase === "weapon_selection"
@@ -600,7 +675,7 @@ export const useCombatSync = ({
 
   const handleAdjustDiceResult = useCallback(
     async (newDiceArray, isAttackerAdjusting, targetCombat = null) => {
-      const activeCombat = targetCombat && targetCombat.id ? targetCombat : combat
+      const activeCombat = targetCombat?.id ? targetCombat : myDefenderCombat || combat
       if (!activeCombat || !newDiceArray) return
 
       const isEarlyMultiAttack = Boolean(activeCombat.combat_group_id) && isAttackerAdjusting && activeCombat.combat_phase === "weapon_selection"
@@ -639,7 +714,7 @@ export const useCombatSync = ({
       const activeDuelId = activeCombat.combat_group_id && activeCombat.current_round > 1 ? activeCombat.id : null
       await syncAndBroadcast(activeDuelId ? { activeDuelId } : {})
     },
-    [combat, showToast, syncAndBroadcast]
+    [myDefenderCombat, combat, showToast, syncAndBroadcast]
   )
 
   const handleAdvanceRound = useCallback(async () => {
@@ -797,33 +872,59 @@ export const useCombatSync = ({
   // Grava os novos status da arma no banco quando o jogador alterna Modo 1 / Modo 2
   const handleSyncCombatMode = useCallback(
     async (newMode) => {
-      if (!combat?.id || !currentPlayer?.id) return
+      if (!combat?.id || !currentPlayer?.id || combat.combat_phase === "results") return
 
-      const roundIndex = combat.current_round - 1
-      const roundInfo = combat.round_data?.[roundIndex]
-      const isOppAttacker = roundInfo?.action_type === "opportunity" && roundInfo?.opportunity_attacker_id === currentPlayer.id
+      const oppMatch = [combat, ...combatGroupRef.current].find((row) => {
+        if (!row?.id || row.combat_phase !== "rolling") return false
+        const rIdx = (row.current_round || 0) - 1
+        const rInfo = row.round_data?.[rIdx]
+        return rInfo?.action_type === "opportunity" && rInfo?.opportunity_attacker_id === currentPlayer.id
+      })
+      const oppRoundInfo = oppMatch ? oppMatch.round_data?.[(oppMatch.current_round || 0) - 1] : null
+      const isOppAttacker = Boolean(oppMatch)
 
       const defenderRow = myDefenderCombat || (combat.defender_id === currentPlayer.id ? combat : null)
+
+      const actor = currentPlayerData?.character?.actor
+      const modeDefenseRaw = actor?.modes?.[newMode]?.NumberOfDefenseDices
+      const nextModeDefense =
+        modeDefenseRaw !== undefined ? Math.max(0, Math.min(8, parseDefenseDices(modeDefenseRaw, 0))) : null
 
       let targetCombatId = null
       let updatedWeapon = null
 
-      if (isOppAttacker && roundInfo?.opportunity_weapon?.modes?.[newMode]) {
+      if (isOppAttacker && oppRoundInfo?.opportunity_weapon?.modes?.[newMode]) {
+        targetCombatId = oppMatch.id
+        updatedWeapon = applyModeToWeapon(oppRoundInfo.opportunity_weapon, newMode)
+      } else if (combat.attacker_id === currentPlayer.id) {
         targetCombatId = combat.id
-        updatedWeapon = applyModeToWeapon(roundInfo.opportunity_weapon, newMode)
-      } else if (combat.attacker_id === currentPlayer.id && combat.attack_data?.modes?.[newMode]) {
-        targetCombatId = combat.id
-        updatedWeapon = applyModeToWeapon(combat.attack_data, newMode)
-      } else if (defenderRow?.defender_weapon?.modes?.[newMode]) {
+        if (combat.attack_data?.modes?.[newMode]) {
+          updatedWeapon = applyModeToWeapon(combat.attack_data, newMode)
+        }
+      } else if (defenderRow) {
         targetCombatId = defenderRow.id
-        updatedWeapon = applyModeToWeapon(defenderRow.defender_weapon, newMode)
-      } else {
+        if (defenderRow.defender_weapon?.modes?.[newMode]) {
+          updatedWeapon = applyModeToWeapon(defenderRow.defender_weapon, newMode)
+        }
+      }
+
+      if (!targetCombatId || (!updatedWeapon && nextModeDefense === null)) {
         return
+      }
+
+      if (nextModeDefense !== null && !isOppAttacker) {
+        if (defenseDiceDebounceRef.current) {
+          clearTimeout(defenseDiceDebounceRef.current)
+          defenseDiceDebounceRef.current = null
+        }
+        pendingDefenseSaveRef.current = null
+        setTempDefenseDices(nextModeDefense)
       }
 
       const res = await CombatService.updateCombatEquipment({
         combatId: targetCombatId,
-        weapon: updatedWeapon
+        weapon: updatedWeapon,
+        defenseDices: !isOppAttacker ? nextModeDefense : null
       })
       if (!res.success) {
         showToast(res.error, "error")
@@ -832,7 +933,7 @@ export const useCombatSync = ({
 
       await syncAndBroadcast()
     },
-    [combat, myDefenderCombat, currentPlayer?.id, showToast, syncAndBroadcast]
+    [combat, myDefenderCombat, currentPlayer?.id, currentPlayerData, showToast, syncAndBroadcast]
   )
 
   // Sincroniza armas selecionadas e combate ativo quando o jogador alterna Modo 1 / Modo 2
@@ -845,15 +946,15 @@ export const useCombatSync = ({
     setSelectedWeapon((prev) => (prev?.modes ? applyModeToWeapon(prev, combatMode) : prev))
     setTempWeapon((prev) => (prev?.modes ? applyModeToWeapon(prev, combatMode) : prev))
 
-    if (combat?.id && (combat.status === "pending" || combat.status === "in_progress")) {
+    if (combat?.id && (combat.status === "pending" || combat.status === "in_progress") && combat.combat_phase !== "results") {
       handleSyncCombatMode(combatMode)
     }
-  }, [combatMode, combat?.id, combat?.status, handleSyncCombatMode])
+  }, [combatMode, combat?.id, combat?.status, combat?.combat_phase, handleSyncCombatMode])
 
   const handleConfirmOpportunityAttack = useCallback(
     async (opportunityWeapon, opportunityTarget, targetCombatId = null) => {
       const resolvedCombatId = targetCombatId || combat?.id
-      if (!resolvedCombatId || !opportunityWeapon || !opportunityTarget) return false
+      if (!resolvedCombatId || !currentPlayer?.id || !opportunityWeapon || !opportunityTarget) return false
       const res = await CombatService.addOpportunityAttack({
         combatId: resolvedCombatId,
         playerId: currentPlayer.id,
@@ -874,24 +975,50 @@ export const useCombatSync = ({
   )
 
   const handleEndCombat = useCallback(async () => {
-    if (!combat) return
+    if (!combat || isEndingCombatRef.current) return false
+    isEndingCombatRef.current = true
     const targetGroupId = combat.combat_group_id
     const targetCombatId = combat.id
 
-    combatLoadSeqRef.current++
-    lastCombatHashRef.current = 'empty';
-    knownCombatVersionsRef.current = new Map()
-    combatGroupRef.current = []
-    setCombat(null)
-    setCombatGroup([])
-    setActiveCombatId(null)
-    broadcastCombatPing({ action: "ended" })
+    if (defenseDiceDebounceRef.current) {
+      clearTimeout(defenseDiceDebounceRef.current)
+      defenseDiceDebounceRef.current = null
+      pendingDefenseSaveRef.current = null
+    }
 
-    await CombatService.cancelCombat({
-      combatId: targetCombatId,
-      combatGroupId: targetGroupId
-    })
-  }, [combat, broadcastCombatPing])
+    try {
+      const res = await CombatService.cancelCombat({
+        combatId: targetCombatId,
+        combatGroupId: targetGroupId
+      })
+      if (!res?.success) {
+        showToast?.(res?.error || "Não foi possível encerrar o combate. Tente novamente.", "error")
+        return false
+      }
+
+      const endedIds = Array.from(
+        new Set([targetCombatId, ...combatGroupRef.current.map((c) => c?.id)].filter(Boolean))
+      )
+      const now = Date.now()
+      endedIds.forEach((id) => {
+        endedCombatIdsRef.current.set(id, now)
+      })
+      combatLoadSeqRef.current++
+      lastCombatHashRef.current = 'empty'
+      knownCombatVersionsRef.current = new Map()
+      combatGroupRef.current = []
+      setCombat(null)
+      setCombatGroup([])
+      setActiveCombatId(null)
+      broadcastCombatPing({ action: "ended", combatIds: endedIds })
+      return true
+    } catch (err) {
+      showToast?.(err?.message || "Erro ao encerrar o combate.", "error")
+      return false
+    } finally {
+      isEndingCombatRef.current = false
+    }
+  }, [combat, broadcastCombatPing, showToast])
 
   const handleSelectGroupCombat = useCallback(
     (gc, syncAll = false) => {

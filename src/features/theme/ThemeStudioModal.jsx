@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import BaseModal from '../../components/BaseModal';
 import {
   AVAILABLE_THEMES,
@@ -87,13 +87,16 @@ const ThemeStudioModal = ({
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-1" aria-label="Amostra das cores de cartas">
-              <span className="kod-badge bg-kod-danger text-white text-[10px]">Ataque</span>
-              <span className="kod-badge bg-kod-success text-white text-[10px]">Passiva</span>
-              <span className="kod-badge bg-kod-primary text-white text-[10px]">Poder</span>
-              <span className="kod-badge bg-kod-info text-zinc-950 text-[10px]">Disp.</span>
-              <span className="kod-badge bg-kod-warning text-zinc-950 text-[10px]">Esp.</span>
-            </div>
+            <ul
+              className="flex flex-wrap items-center gap-1 list-none p-0 m-0"
+              aria-label="Amostra das cores de cartas"
+            >
+              <li className="kod-badge bg-kod-danger text-white text-[10px]">Ataque</li>
+              <li className="kod-badge bg-kod-success text-white text-[10px]">Passiva</li>
+              <li className="kod-badge bg-kod-primary text-white text-[10px]">Poder</li>
+              <li className="kod-badge bg-kod-info text-zinc-950 text-[10px]">Disp.</li>
+              <li className="kod-badge bg-kod-warning text-zinc-950 text-[10px]">Esp.</li>
+            </ul>
           </div>
 
           <article
@@ -104,7 +107,7 @@ const ThemeStudioModal = ({
               <div className="font-bold text-kod-primary pb-1.5 mb-2 border-b border-kod-border">
                 (A) Prévia da Carta na Ficha
               </div>
-              <p className="mb-3 text-kod-main text-[inherit] leading-relaxed">
+              <p className="mb-3 text-kod-main leading-relaxed">
                 Ajuste cores, textura, superfície, cantos e escala de texto para testar o conforto visual.
               </p>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -124,7 +127,11 @@ const ThemeStudioModal = ({
       </section>
 
       {/* Abas do Studio */}
-      <nav className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4" role="tablist" aria-label="Abas do Studio de Aparência">
+      <div
+        className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-4"
+        role="tablist"
+        aria-label="Abas do Studio de Aparência"
+      >
         {STUDIO_TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -140,7 +147,7 @@ const ThemeStudioModal = ({
             </button>
           );
         })}
-      </nav>
+      </div>
 
       {/* ABA 1: TEMAS PRONTOS (HTML5 válido: apenas <span> dentro de <button>) */}
       {activeTab === 'presets' && (
@@ -173,7 +180,7 @@ const ThemeStudioModal = ({
                           className="kod-badge text-[11px]"
                           style={{
                             backgroundColor: isSelected ? t.accent : 'rgba(255,255,255,0.1)',
-                            color: isSelected ? '#000' : '#cbd5e1'
+                            color: isSelected ? getContrastColor(t.accent) : '#cbd5e1'
                           }}
                         >
                           {isSelected ? '✓ Ativo' : t.badge}
@@ -499,7 +506,7 @@ const ThemeStudioModal = ({
                 Desativa transições, pulsos de alerta e animações de entrada para máximo conforto e desempenho.
               </small>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+            <div className="relative inline-flex items-center shrink-0">
               <input
                 id="studio-reduced-motion"
                 type="checkbox"
@@ -507,8 +514,12 @@ const ThemeStudioModal = ({
                 checked={Boolean(themePrefs.reducedMotion)}
                 onChange={(e) => update({ reducedMotion: e.target.checked })}
               />
-              <span className="w-11 h-6 rounded-full bg-kod-input border border-kod-border-strong peer-checked:bg-kod-primary peer-checked:border-kod-primary transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5" />
-            </label>
+              <span
+                aria-hidden="true"
+                onClick={() => update({ reducedMotion: !themePrefs.reducedMotion })}
+                className="w-11 h-6 rounded-full cursor-pointer bg-kod-input border border-kod-border-strong peer-checked:bg-kod-primary peer-checked:border-kod-primary peer-focus-visible:ring-2 peer-focus-visible:ring-kod-accent peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-kod-card transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-5 after:h-5 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-5"
+              />
+            </div>
           </div>
         </section>
       )}

@@ -180,7 +180,7 @@ export const Utils = {
       return localization[`Character.Transformation.${actor.ID}.Name`] || 'Transformação';
     },
 
-    canUseItem: (item, isTransformed, actor) => {
+    canUseItem: (item, isTransformed) => {
       const activeMode = isTransformed ? 'mode2' : 'mode1';
       return Utils.modeSystem.canUseItem(item, activeMode);
     },

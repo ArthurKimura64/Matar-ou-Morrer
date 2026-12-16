@@ -130,6 +130,13 @@
   position: relative;
 }
 
+.map-token-marker .map-token-disc {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+}
+
 .map-token.is-me .map-token-disc {
   border-color: #fbbf24;
   box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.55), 0 2px 8px rgba(0, 0, 0, 0.9);
@@ -139,13 +146,6 @@
   filter: grayscale(85%);
   opacity: 0.65;
   border-style: dashed;
-}
-
-.map-token-marker .map-token-disc {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  font-size: 0.72rem;
 }
 
 .map-token.is-pinged .map-token-disc::after,
@@ -216,15 +216,15 @@
 
 .map-token-delete-btn {
   position: absolute;
-  top: 1px;
-  right: 1px;
-  width: 16px;
-  height: 16px;
+  top: -6px;
+  right: -6px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  border: 1px solid #ffffff;
+  border: 1.5px solid #ffffff;
   background: #dc2626;
   color: #ffffff;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -232,4 +232,11 @@
   padding: 0;
   cursor: pointer;
   z-index: 50;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.map-token-delete-btn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
 }

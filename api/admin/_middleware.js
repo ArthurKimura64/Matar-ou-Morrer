@@ -5,8 +5,8 @@ const { createClient } = require("@supabase/supabase-js")
  * Verifica o JWT enviado pelo navegador e confirma se o usuário é admin ativo.
  */
 async function verifyAdmin(req) {
-  const authHeader = req.headers.authorization
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) {
     return { error: "Token de autenticação ausente", status: 401 }
   }
 

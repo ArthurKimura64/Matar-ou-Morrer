@@ -1,4 +1,3 @@
-import React from 'react';
 
 const ACCENT_MAP = {
   success: {
@@ -46,10 +45,10 @@ const DESKTOP_POS_CLASS = {
 };
 
 const MOBILE_POS_CLASS = {
-  table: 'left-0',
-  combat: 'left-[25vw] border-l border-r border-kod-border',
-  players: 'left-[50vw] border-r border-kod-border',
-  activity: 'left-[75vw]'
+  table: 'max-md:left-0',
+  combat: 'max-md:left-[25vw] max-md:border-l max-md:border-r max-md:border-kod-border',
+  players: 'max-md:left-[50vw] max-md:border-r max-md:border-kod-border',
+  activity: 'max-md:left-[75vw]'
 };
 
 const SidebarDrawerShell = ({
@@ -106,7 +105,7 @@ const SidebarDrawerShell = ({
             isOpen ? 'is-open bg-kod-card-hover shadow-[inset_0_3px_0_var(--kod-accent-color)]' : '',
             !isOpen && anySidebarOpen ? 'is-hidden-desktop' : '',
             pulseAlert
-              ? 'bg-gradient-to-b from-red-600/35 to-kod-surface border-t-[3px] border-t-amber-400 animate-[pulseCombatAlertMobile_1s_ease-in-out_infinite] md:border-2 md:border-amber-400 md:animate-[pulseCombatAlert_1s_ease-in-out_infinite]'
+              ? 'bg-linear-to-b from-red-600/35 to-kod-surface border-t-[3px] border-t-amber-400 animate-[pulseCombatAlertMobile_1s_ease-in-out_infinite] md:border-2 md:border-amber-400 md:animate-[pulseCombatAlert_1s_ease-in-out_infinite]'
               : ''
           ]
             .filter(Boolean)
@@ -119,7 +118,7 @@ const SidebarDrawerShell = ({
 
           {!isOpen && badgeContent !== null && badgeContent !== undefined && (
             <span
-              className={`kod-sidebar-toggle-badge min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${badgeClass}`}
+              className={`kod-sidebar-toggle-badge min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center ${badgeClass}`}
             >
               {badgeContent}
             </span>
@@ -129,13 +128,16 @@ const SidebarDrawerShell = ({
 
       {isOpen && (
         <div
-          className="fixed inset-0 z-[35] bg-black/65 backdrop-blur-[3px] animate-[fadeIn_0.18s_ease-out]"
+          aria-hidden="true"
+          className="fixed inset-0 z-35 bg-black/65 backdrop-blur-[3px] animate-[fadeIn_0.18s_ease-out]"
           onClick={onToggle}
         />
       )}
 
       <aside
         aria-label={title}
+        aria-hidden={!isOpen}
+        inert={!isOpen}
         className={[
           'kod-drawer bg-kod-surface border-l-2 shadow-2xl',
           styles.border,

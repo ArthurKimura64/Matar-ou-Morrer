@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 
 const BTN_VARIANTS = {
   warning: 'kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/15',
@@ -24,7 +24,7 @@ const SwapDefenderControl = ({
       </button>
 
       {isOpen && (
-        <div className="mt-2 max-h-[150px] overflow-y-auto space-y-1">
+        <div className="mt-2 max-h-37.5 overflow-y-auto space-y-1">
           {swapTargets.length === 0 ? (
             <small className="block text-center text-xs text-kod-muted py-1">
               {localization?.['UI.Combat.NoPlayersAvailable'] || 'Nenhum jogador disponível'}

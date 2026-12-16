@@ -8,7 +8,7 @@ let memoryCache = {
 };
 
 function resolveRepoSlug() {
-  if (process.env.GITHUB_REPO && process.env.GITHUB_REPO.includes('/')) {
+  if (process.env.GITHUB_REPO?.includes('/')) {
     return process.env.GITHUB_REPO.trim();
   }
   if (process.env.VERCEL_GIT_REPO_OWNER && process.env.VERCEL_GIT_REPO_SLUG) {
@@ -84,7 +84,8 @@ module.exports = async function handler(req, res) {
     }
 
     const ghRes = await fetch(`https://api.github.com/repos/${repo}/commits?per_page=100`, {
-      headers
+      headers,
+      signal: typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(5000) : undefined
     });
 
     if (!ghRes.ok) {
@@ -93,10 +94,7 @@ module.exports = async function handler(req, res) {
         return res.status(200).json({ repo, updates: memoryCache.updates, stale: true });
       }
       return res.status(ghRes.status === 404 ? 404 : 502).json({
-        error:
-          ghRes.status === 404
-            ? `Repositório "${repo}" não encontrado. Configure GITHUB_REPO no .env se o nome no GitHub for diferente.`
-            : 'Não foi possível consultar as atualizações no GitHub agora.'
+        error: 'Não foi possível consultar as notas de atualização agora. Tente novamente mais tarde.'
       });
     }
 

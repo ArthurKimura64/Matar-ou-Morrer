@@ -10,35 +10,55 @@ async function getAccessToken() {
   return session.access_token
 }
 
-async function callAdminApi(endpoint, payload) {
-  const token = await getAccessToken()
+async function callAdminApi(endpoint, payload, retryOnAuth = true) {
+  const token = await getAccessToken();
   const res = await fetch(endpoint, {
-    method: "POST",
+    method: 'POST',
     headers: {
-      "Content-Type": "application/json",
+      'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`
     },
     body: JSON.stringify(payload)
-  })
+  });
 
-  const contentType = res.headers.get("content-type") || ""
-  if (!contentType.includes("application/json")) {
+  if (res.status === 401 && retryOnAuth) {
+    try {
+      const { error: refreshErr } = await supabase.auth.refreshSession();
+      if (!refreshErr) {
+        return callAdminApi(endpoint, payload, false);
+      }
+    } catch {
+      // Segue para erro padrão de autenticação abaixo
+    }
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
     throw new Error(
       "Rota /api indisponível neste servidor local. Rode com 'npm run dev' (Vite) ou teste na Vercel."
-    )
+    );
   }
 
-  const data = await res.json()
-  if (!res.ok) {
-    throw new Error(data.error || "Erro ao processar requisição administrativa")
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error('Resposta inválida do servidor administrativo');
   }
-  return data
+
+  if (!res.ok) {
+    throw new Error(data?.error || 'Erro ao processar requisição administrativa');
+  }
+  return data;
 }
 
 async function callRpc(name, params = undefined) {
-  const { data, error } = params ? await supabase.rpc(name, params) : await supabase.rpc(name)
-  if (error) throw new Error(error.message || `Erro ao executar ${name}`)
-  return data
+  const { data, error } = params ? await supabase.rpc(name, params) : await supabase.rpc(name);
+  if (error) throw new Error(error.message || `Erro ao executar ${name}`);
+  if (data && typeof data === 'object' && data.success === false) {
+    throw new Error(data.error || `Falha ao executar ${name}`);
+  }
+  return data;
 }
 
 export function formatAdminDate(isoString) {

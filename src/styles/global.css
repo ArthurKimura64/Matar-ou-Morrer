@@ -51,7 +51,7 @@
   body {
     margin: 0;
     min-height: 100vh;
-    overflow-x: hidden;
+    overflow-x: clip;
     position: relative;
     background-color: transparent;
     color: var(--kod-text-main);
@@ -66,7 +66,6 @@
     position: fixed;
     inset: 0;
     pointer-events: none;
-    transform: translateZ(0);
   }
 
   body::before {
@@ -212,54 +211,74 @@
   }
 
   .kod-btn-primary {
-    background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
-    border-color: #3b82f6;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, rgb(var(--kod-primary-rgb)) 76%, #000000) 0%,
+      color-mix(in srgb, rgb(var(--kod-primary-rgb)) 62%, #000000) 100%
+    );
+    border-color: rgb(var(--kod-primary-rgb));
     color: #ffffff;
   }
   .kod-btn-primary:hover:not(:disabled) {
-    filter: brightness(1.1);
-    box-shadow: 0 0 14px rgba(59, 130, 246, 0.4);
+    filter: brightness(1.12);
+    box-shadow: 0 0 14px rgba(var(--kod-primary-rgb), 0.45);
   }
 
   .kod-btn-success {
-    background: linear-gradient(180deg, #10b981 0%, #059669 100%);
-    border-color: #10b981;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, rgb(var(--kod-success-rgb)) 68%, #000000) 0%,
+      color-mix(in srgb, rgb(var(--kod-success-rgb)) 54%, #000000) 100%
+    );
+    border-color: rgb(var(--kod-success-rgb));
     color: #ffffff;
   }
   .kod-btn-success:hover:not(:disabled) {
-    filter: brightness(1.1);
-    box-shadow: 0 0 16px rgba(16, 185, 129, 0.45);
+    filter: brightness(1.12);
+    box-shadow: 0 0 16px rgba(var(--kod-success-rgb), 0.45);
   }
 
   .kod-btn-danger {
-    background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
-    border-color: #ef4444;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, rgb(var(--kod-danger-rgb)) 76%, #000000) 0%,
+      color-mix(in srgb, rgb(var(--kod-danger-rgb)) 60%, #000000) 100%
+    );
+    border-color: rgb(var(--kod-danger-rgb));
     color: #ffffff;
   }
   .kod-btn-danger:hover:not(:disabled) {
-    filter: brightness(1.1);
-    box-shadow: 0 0 14px rgba(239, 68, 68, 0.4);
+    filter: brightness(1.12);
+    box-shadow: 0 0 14px rgba(var(--kod-danger-rgb), 0.45);
   }
 
   .kod-btn-warning {
-    background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
-    border-color: #fbbf24;
-    color: #111111;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, rgb(var(--kod-warning-rgb)) 92%, #ffffff) 0%,
+      rgb(var(--kod-warning-rgb)) 100%
+    );
+    border-color: rgb(var(--kod-warning-rgb));
+    color: #090d16;
     font-weight: 700;
   }
   .kod-btn-warning:hover:not(:disabled) {
     filter: brightness(1.08);
-    box-shadow: 0 0 14px rgba(245, 158, 11, 0.4);
+    box-shadow: 0 0 14px rgba(var(--kod-warning-rgb), 0.45);
   }
 
   .kod-btn-info {
-    background: linear-gradient(180deg, #06b6d4 0%, #0891b2 100%);
-    border-color: #22d3ee;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, rgb(var(--kod-info-rgb)) 64%, #000000) 0%,
+      color-mix(in srgb, rgb(var(--kod-info-rgb)) 50%, #000000) 100%
+    );
+    border-color: rgb(var(--kod-info-rgb));
     color: #ffffff;
   }
   .kod-btn-info:hover:not(:disabled) {
-    filter: brightness(1.1);
-    box-shadow: 0 0 14px rgba(6, 182, 212, 0.4);
+    filter: brightness(1.12);
+    box-shadow: 0 0 14px rgba(var(--kod-info-rgb), 0.45);
   }
 
   .kod-btn-secondary {
@@ -381,7 +400,7 @@
   @media (min-width: 768px) {
     .kod-sidebar-toggle {
       bottom: auto;
-      left: auto !important;
+      left: auto;
       right: 0;
       width: 42px;
       height: 72px;

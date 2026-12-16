@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { adminService, formatAdminDate } from '../../services/adminService';
 
 const AdminRoomsTab = ({ showToast, requestConfirm, onOpenUser }) => {
@@ -429,13 +429,17 @@ const AdminRoomsTab = ({ showToast, requestConfirm, onOpenUser }) => {
                         {formatAdminDate(r.created_at)}
                       </time>
                     </td>
-                    <td className="py-2.5 px-4" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-2.5 px-4">
                       <div className="flex gap-1">
                         <button
                           type="button"
                           className="kod-btn kod-btn-outline border-kod-primary text-kod-primary py-0.5 px-2 text-xs"
                           title="Gerenciar sala"
-                          onClick={() => openRoomDetail(r.id)}
+                          aria-label={`Gerenciar sala ${r.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openRoomDetail(r.id);
+                          }}
                         >
                           👁️
                         </button>
@@ -444,7 +448,11 @@ const AdminRoomsTab = ({ showToast, requestConfirm, onOpenUser }) => {
                             type="button"
                             className="kod-btn kod-btn-outline border-kod-warning text-kod-warning py-0.5 px-2 text-xs"
                             title="Forçar fim da partida"
-                            onClick={() => handleForceEndMatch(r.id, r.name)}
+                            aria-label={`Forçar fim da partida em ${r.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleForceEndMatch(r.id, r.name);
+                            }}
                           >
                             ⏹️
                           </button>
@@ -453,7 +461,11 @@ const AdminRoomsTab = ({ showToast, requestConfirm, onOpenUser }) => {
                           type="button"
                           className="kod-btn kod-btn-outline border-kod-danger text-kod-danger py-0.5 px-2 text-xs"
                           title="Deletar sala"
-                          onClick={() => handleDeleteRoom(r.id, r.name)}
+                          aria-label={`Deletar sala ${r.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteRoom(r.id, r.name);
+                          }}
                         >
                           🗑️
                         </button>

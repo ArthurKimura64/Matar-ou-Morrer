@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isTestEnvironment } from './features/admin-tests/testEnv';
 import AuthModal from './features/auth/AuthModal';
 import UserMenu from './features/auth/UserMenu';
 import UpdateNotesBar from './features/changelog/UpdateNotesBar';
@@ -35,24 +36,47 @@ function App() {
   const [gameData, setGameData] = useState(null);
   const [localization, setLocalization] = useState(null);
   const [gameDataError, setGameDataError] = useState(null);
+  const gameDataRef = useRef(null);
+  const localizationRef = useRef(null);
+  const gameDataPromiseRef = useRef(null);
 
   const loadStaticGameData = useCallback(async () => {
-    setGameDataError(null);
-    try {
-      const [gameRes, locRes] = await Promise.all([
-        fetch('/GameEconomyData.json'),
-        fetch('/LocalizationPortuguese.json')
-      ]);
-      if (!gameRes.ok || !locRes.ok) {
-        throw new Error('Não foi possível baixar os arquivos de dados do jogo.');
-      }
-      const [rawGameData, rawLocalization] = await Promise.all([gameRes.json(), locRes.json()]);
-      setGameData(adaptGameData(rawGameData));
-      setLocalization(adaptLocalization(rawLocalization));
-    } catch (error) {
-      console.error('Erro ao carregar dados do jogo:', error);
-      setGameDataError(error.message || 'Falha ao carregar os dados do jogo.');
+    if (gameDataRef.current && localizationRef.current) {
+      return { gameData: gameDataRef.current, localization: localizationRef.current };
     }
+    if (gameDataPromiseRef.current) {
+      return gameDataPromiseRef.current;
+    }
+
+    setGameDataError(null);
+    const promise = (async () => {
+      try {
+        const [gameRes, locRes] = await Promise.all([
+          fetch('/GameEconomyData.json'),
+          fetch('/LocalizationPortuguese.json')
+        ]);
+        if (!gameRes.ok || !locRes.ok) {
+          throw new Error('Não foi possível baixar os arquivos de dados do jogo.');
+        }
+        const [rawGameData, rawLocalization] = await Promise.all([gameRes.json(), locRes.json()]);
+        const adaptedGame = adaptGameData(rawGameData);
+        const adaptedLoc = adaptLocalization(rawLocalization);
+        gameDataRef.current = adaptedGame;
+        localizationRef.current = adaptedLoc;
+        setGameData(adaptedGame);
+        setLocalization(adaptedLoc);
+        return { gameData: adaptedGame, localization: adaptedLoc };
+      } catch (error) {
+        console.error('Erro ao carregar dados do jogo:', error);
+        setGameDataError(error.message || 'Falha ao carregar os dados do jogo.');
+        return { gameData: null, localization: null };
+      } finally {
+        gameDataPromiseRef.current = null;
+      }
+    })();
+
+    gameDataPromiseRef.current = promise;
+    return promise;
   }, []);
 
   const initialRoute = useMemo(() => getRouteFromPath(window.location.pathname), []);
@@ -65,6 +89,7 @@ function App() {
   const [currentPlayer, setCurrentPlayer] = useState(null);
   const [roomInternalView, setRoomInternalView] = useState('selection');
   const [loading, setLoading] = useState(false);
+  const [lobbySubmitting, setLobbySubmitting] = useState(false);
   const [isRestoringState, setIsRestoringState] = useState(false);
   const [statsTargetUserId, setStatsTargetUserId] = useState(null);
   const [statsReturnView, setStatsReturnView] = useState('menu');
@@ -179,7 +204,11 @@ function App() {
     PlayerPersistence.saveAppState(completeState);
 
     if (roomInternalView !== 'building') {
-      await RoomService.updatePlayerAppState(currentPlayer.id, completeState, currentUser?.id || null);
+      try {
+        await RoomService.updatePlayerAppState(currentPlayer.id, completeState, currentUser?.id || null);
+      } catch (err) {
+        console.warn('Falha ao salvar estado do aplicativo:', err);
+      }
     }
   }, [
     currentView,
@@ -206,11 +235,17 @@ function App() {
 
   const handleReconnectPlayer = useCallback(
     async (savedData, savedAppState, loadedGameData = null, loadedLocalization = null) => {
-      const loc = loadedLocalization || localization;
-      const dataToUse = loadedGameData || gameData;
+      let dataToUse = loadedGameData || gameDataRef.current || gameData;
+      let loc = loadedLocalization || localizationRef.current || localization;
       try {
         setLoading(true);
         setIsRestoringState(true);
+
+        if (!dataToUse || !loc) {
+          const loaded = await loadStaticGameData();
+          dataToUse = dataToUse || loaded.gameData;
+          loc = loc || loaded.localization;
+        }
 
         const roomResult = await RoomService.getRoomById(savedData.room.id);
         if (roomResult.notFound) {
@@ -305,34 +340,33 @@ function App() {
         setIsRestoringState(false);
       }
     },
-    [gameData, localization, showToast]
+    [gameData, localization, loadStaticGameData, showToast]
   );
 
   useEffect(() => {
     if (isRestoringState) return;
     const timeoutId = setTimeout(() => {
-      if (currentRoom && currentPlayer) saveCompleteState();
-      else saveSoloState();
+      if (currentRoom && currentPlayer) {
+        saveCompleteState();
+      } else {
+        saveSoloState();
+      }
     }, 300);
     return () => clearTimeout(timeoutId);
-  }, [
-    currentView,
-    roomInternalView,
-    selectedActor,
-    characterSelections,
-    currentRoom,
-    currentPlayer,
-    isRestoringState,
-    saveCompleteState,
-    saveSoloState
-  ]);
+  }, [currentRoom, currentPlayer, isRestoringState, saveCompleteState, saveSoloState]);
 
   useEffect(() => {
     if (!PlayerPersistence.isSameSession()) {
       PlayerPersistence.generateSessionId();
     }
+  }, []);
+
+  // Baixa os JSONs do jogo somente após o login (evita desperdício de ~380KB na tela de entrada)
+  const authenticatedUserId = currentUser?.id || null;
+  useEffect(() => {
+    if (!authenticatedUserId || (gameDataRef.current && localizationRef.current)) return;
     loadStaticGameData();
-  }, [loadStaticGameData]);
+  }, [authenticatedUserId, loadStaticGameData]);
 
   useEffect(() => {
     if (authLoading || !gameData || !localization) return;
@@ -346,31 +380,48 @@ function App() {
     }
     hasAttemptedRestoreRef.current = true;
 
+    let cancelled = false;
     const savedData = PlayerPersistence.getPlayerData();
     const savedAppState = PlayerPersistence.getAppState();
 
     if (inviteRoomCode && (!savedData || String(savedData.room?.id) !== String(inviteRoomCode))) {
-      RoomService.findExistingPlayer(inviteRoomCode, '').then((existingRes) => {
-        if (existingRes.success && existingRes.player) {
-          handleReconnectPlayer(
-            { player: existingRes.player, room: { id: inviteRoomCode, name: '' } },
-            null,
-            gameData,
-            localization
-          );
-        } else {
-          setCurrentView('lobby');
-        }
-      });
-      return;
+      RoomService.findExistingPlayer(inviteRoomCode, '')
+        .then((existingRes) => {
+          if (cancelled) return;
+          if (existingRes.success && existingRes.player) {
+            handleReconnectPlayer(
+              { player: existingRes.player, room: { id: inviteRoomCode, name: '' } },
+              null,
+              gameData,
+              localization
+            );
+          } else {
+            setCurrentView('lobby');
+          }
+        })
+        .catch((err) => {
+          console.warn('Falha ao verificar convite da sala:', err);
+          if (!cancelled) setCurrentView('lobby');
+        });
+      return () => {
+        cancelled = true;
+      };
     }
 
     if (savedData && PlayerPersistence.validateSavedData()) {
-      PlayerPersistence.validateSessionWithServer().then((isValid) => {
-        if (isValid) {
-          handleReconnectPlayer(savedData, savedAppState, gameData, localization);
-        }
-      });
+      PlayerPersistence.validateSessionWithServer()
+        .then((isValid) => {
+          if (cancelled) return;
+          if (isValid) {
+            handleReconnectPlayer(savedData, savedAppState, gameData, localization);
+          }
+        })
+        .catch((err) => {
+          console.warn('Falha ao validar sessão salva no servidor:', err);
+        });
+      return () => {
+        cancelled = true;
+      };
     } else if (
       savedAppState?.isSoloMode &&
       (initialRoute.view === 'menu' || initialRoute.view === 'selection')
@@ -387,8 +438,18 @@ function App() {
       if (savedAppState.currentView) {
         setCurrentView(savedAppState.currentView);
       }
-      setTimeout(() => setIsRestoringState(false), 100);
+      const restoreTimer = setTimeout(() => {
+        if (!cancelled) setIsRestoringState(false);
+      }, 100);
+      return () => {
+        cancelled = true;
+        clearTimeout(restoreTimer);
+      };
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [authLoading, currentUser, gameData, localization, handleReconnectPlayer, inviteRoomCode, initialRoute.view]);
 
   // ==================== HANDLERS DE NAVEGAÇÃO ====================
@@ -449,60 +510,90 @@ function App() {
     }
   }, []);
 
-  const handleCreateRoom = async (roomName, masterName) => {
-    setLoading(true);
-    const result = await RoomService.createRoomWithHost(roomName, masterName);
-
-    if (result.success && result.room && result.player) {
-      setInitialPrivateState(null);
-      setCurrentRoom(result.room);
-      setCurrentPlayer(result.player);
-      setRoomInternalView('selection');
-      setCurrentView('room');
-      PlayerPersistence.savePlayerData(result.player, result.room);
-      setInviteRoomCode('');
-      window.history.pushState({ kodView: 'room' }, '', `/sala/${result.room.id}`);
-    } else {
-      showToast((localization?.['UI.Error.CreateRoom'] || 'Erro ao criar sala: ') + result.error, 'error');
+  // Protege contra rotas sem estado obrigatório (evita tela em branco)
+  useEffect(() => {
+    if (isRestoringState || loading) return;
+    if ((currentView === 'builder' || currentView === 'sheet') && !selectedActor) {
+      setCurrentView('selection');
+    } else if (currentView === 'sheet' && selectedActor && !characterSelections) {
+      setCurrentView('builder');
+    } else if (currentView === 'room' && (!currentRoom || !currentPlayer)) {
+      setCurrentView('menu');
     }
-    setLoading(false);
+  }, [currentView, selectedActor, characterSelections, currentRoom, currentPlayer, isRestoringState, loading]);
+
+  const handleCreateRoom = async (roomName, masterName) => {
+    setLobbySubmitting(true);
+    try {
+      const result = await RoomService.createRoomWithHost(roomName, masterName);
+
+      if (result.success && result.room && result.player) {
+        setInitialPrivateState(null);
+        setCurrentRoom(result.room);
+        setCurrentPlayer(result.player);
+        setRoomInternalView('selection');
+        setCurrentView('room');
+        PlayerPersistence.savePlayerData(result.player, result.room);
+        setInviteRoomCode('');
+        window.history.pushState({ kodView: 'room' }, '', `/sala/${result.room.id}`);
+      } else {
+        showToast((localization?.['UI.Error.CreateRoom'] || 'Erro ao criar sala: ') + result.error, 'error');
+      }
+    } catch (err) {
+      showToast(
+        (localization?.['UI.Error.CreateRoom'] || 'Erro ao criar sala: ') +
+          (err?.message || 'Erro inesperado'),
+        'error'
+      );
+    } finally {
+      setLobbySubmitting(false);
+    }
   };
 
   const handleJoinRoom = async (roomId, playerName) => {
     setInitialPrivateState(null);
-    setLoading(true);
-    const result = await RoomService.joinRoom(roomId, playerName, null, false, currentUser?.id || null);
+    setLobbySubmitting(true);
+    try {
+      const result = await RoomService.joinRoom(roomId, playerName);
 
-    if (result.success) {
-      const roomObj = result.room || (await RoomService.getRoomById(roomId)).room;
-      if (roomObj) {
-        const hasExistingProgress = Boolean(
-          result.player?.actor_id ||
-            result.player?.character_name ||
-            (result.player?.status && result.player.status !== 'selecting')
-        );
+      if (result.success) {
+        const roomObj = result.room || (await RoomService.getRoomById(roomId)).room;
+        if (roomObj) {
+          const hasExistingProgress = Boolean(
+            result.player?.actor_id ||
+              result.player?.character_name ||
+              (result.player?.status && result.player.status !== 'selecting')
+          );
 
-        if (hasExistingProgress) {
-          await handleReconnectPlayer({ player: result.player, room: roomObj }, null, gameData, localization);
-          return;
+          if (hasExistingProgress) {
+            await handleReconnectPlayer({ player: result.player, room: roomObj }, null, gameData, localization);
+            return;
+          }
+
+          setSelectedActor(null);
+          setCharacterSelections(null);
+          setCurrentRoom(roomObj);
+          setCurrentPlayer(result.player);
+          setRoomInternalView('selection');
+          setCurrentView('room');
+          PlayerPersistence.savePlayerData(result.player, roomObj);
+          setInviteRoomCode('');
+          window.history.pushState({ kodView: 'room' }, '', `/sala/${roomId}`);
+        } else {
+          showToast(localization?.['UI.Error.RoomNotFound'] || 'Sala não encontrada ou inativa', 'error');
         }
-
-        setSelectedActor(null);
-        setCharacterSelections(null);
-        setCurrentRoom(roomObj);
-        setCurrentPlayer(result.player);
-        setRoomInternalView('selection');
-        setCurrentView('room');
-        PlayerPersistence.savePlayerData(result.player, roomObj);
-        setInviteRoomCode('');
-        window.history.pushState({ kodView: 'room' }, '', `/sala/${roomId}`);
       } else {
-        showToast(localization?.['UI.Error.RoomNotFound'] || 'Sala não encontrada ou inativa', 'error');
+        showToast((localization?.['UI.Error.JoinRoom'] || 'Erro ao entrar na sala: ') + result.error, 'error');
       }
-    } else {
-      showToast((localization?.['UI.Error.JoinRoom'] || 'Erro ao entrar na sala: ') + result.error, 'error');
+    } catch (err) {
+      showToast(
+        (localization?.['UI.Error.JoinRoom'] || 'Erro ao entrar na sala: ') +
+          (err?.message || 'Erro inesperado'),
+        'error'
+      );
+    } finally {
+      setLobbySubmitting(false);
     }
-    setLoading(false);
   };
 
   const handleLeaveRoom = useCallback(() => {
@@ -571,14 +662,45 @@ function App() {
 
         <section className="w-full max-w-sm text-center" aria-label="Acesso à conta">
           <img
-            src="/KillOrDieLogo.png"
+            src="/KillOrDieLogo.webp"
             alt="Kill or Die"
+            width={760}
+            height={264}
+            decoding="async"
             className="mx-auto block rounded-xl mb-5 max-h-[clamp(110px,24vh,220px)] w-auto"
           />
           <h1 className="text-3xl font-bold text-white mb-2">Kill or Die</h1>
-          <p className="text-sm text-kod-muted mb-6">
+          <p className="text-sm text-kod-muted mb-4">
             {localization?.['UI.Auth.LoginPrompt'] || 'Faça login ou crie uma conta para jogar'}
           </p>
+
+          <ul
+            className="flex flex-wrap items-center justify-center gap-1.5 mb-5 list-none p-0 m-0"
+            aria-label="Recursos do aplicativo"
+          >
+            <li className="kod-badge bg-kod-card border border-kod-border text-kod-main text-[11px]">
+              🎴 Ficha digital
+            </li>
+            <li className="kod-badge bg-kod-card border border-kod-border text-kod-main text-[11px]">
+              ⚔️ Combate ao vivo
+            </li>
+            <li className="kod-badge bg-kod-card border border-kod-border text-kod-main text-[11px]">
+              🗺️ Mapa interativo
+            </li>
+          </ul>
+
+          {inviteRoomCode && (
+            <div
+              className="rounded-kod-btn border-2 border-kod-success/70 bg-kod-success/15 px-3.5 py-2.5 text-xs text-kod-main mb-5 text-left"
+              role="status"
+            >
+              <strong className="block text-kod-success mb-0.5">
+                🔗 Convite para a sala #{inviteRoomCode}
+              </strong>
+              <span>Entre ou crie sua conta abaixo para participar automaticamente da mesa.</span>
+            </div>
+          )}
+
           <div className="flex flex-col gap-3">
             <button
               type="button"
@@ -627,9 +749,13 @@ function App() {
     );
   }
 
-  if (!gameData || !localization) {
+  const viewsRequiringGameData = ['selection', 'builder', 'sheet', 'room', 'admin', 'admin-tests'];
+  const waitingForInviteRestore = Boolean(inviteRoomCode && currentView === 'menu' && (!gameData || !localization));
+  if (((!gameData || !localization) && viewsRequiringGameData.includes(currentView)) || waitingForInviteRestore) {
     return <LoadingFallback message={localization?.['UI.Loading.Game'] || 'Carregando dados do jogo...'} />;
   }
+
+  const safeLocalization = localization || {};
 
   if (loading) {
     return <LoadingFallback message={localization?.['UI.Loading.Processing'] || 'Processando...'} />;
@@ -647,7 +773,7 @@ function App() {
         }}
         onAuthSuccess={handleAuthSuccess}
         initialMode={authModalMode}
-        localization={localization}
+        localization={safeLocalization}
       />
 
       {currentView === 'menu' && (
@@ -670,20 +796,23 @@ function App() {
                 onThemeChange={handleThemeChange}
                 onUpdateThemePrefs={handleUpdateThemePrefs}
                 onResetThemePrefs={handleResetThemePrefs}
-                localization={localization}
+                localization={safeLocalization}
               />
             </nav>
           </header>
 
           <section className="text-center mt-2 mb-8" aria-label="Apresentação do jogo">
             <img
-              src="/KillOrDieLogo.png"
+              src="/KillOrDieLogo.webp"
               alt="Kill or Die"
+              width={760}
+              height={264}
+              decoding="async"
               className="mx-auto block rounded-xl my-3 max-h-[clamp(110px,24vh,240px)] w-auto"
             />
             <h1 className="text-3xl sm:text-4xl font-bold text-white mb-1">Kill or Die</h1>
             <p className="text-base sm:text-lg text-kod-muted">
-              {localization['UI.Menu.ChooseMode'] || 'Escolha como jogar!'}
+              {safeLocalization['UI.Menu.ChooseMode'] || 'Escolha como jogar!'}
             </p>
           </section>
 
@@ -693,14 +822,14 @@ function App() {
               className="kod-btn kod-btn-lg kod-btn-primary w-full"
               onClick={() => setCurrentView('lobby')}
             >
-              {localization['UI.Menu.Multiplayer'] || '🎮 Modo Multiplayer'}
+              {safeLocalization['UI.Menu.Multiplayer'] || '🎮 Modo Multiplayer'}
             </button>
             <button
               type="button"
               className="kod-btn kod-btn-lg kod-btn-success w-full"
               onClick={() => setCurrentView('selection')}
             >
-              {localization['UI.Menu.Solo'] || '👤 Modo Solo'}
+              {safeLocalization['UI.Menu.Solo'] || '👤 Modo Solo'}
             </button>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
@@ -709,7 +838,7 @@ function App() {
                 className="kod-btn kod-btn-outline border-kod-warning/70 text-kod-warning hover:bg-kod-warning/15 w-full py-2.5"
                 onClick={() => setCurrentView('ranking')}
               >
-                {localization['UI.Menu.Ranking'] || '🏆 Ranking'}
+                {safeLocalization['UI.Menu.Ranking'] || '🏆 Ranking'}
               </button>
               <button
                 type="button"
@@ -738,11 +867,12 @@ function App() {
               setCurrentView('menu');
             }}
             onGoSolo={() => setCurrentView('selection')}
-            localization={localization}
+            localization={safeLocalization}
             defaultPlayerName={
               effectiveProfile?.display_name || currentUser?.user_metadata?.display_name || ''
             }
             initialRoomCode={inviteRoomCode}
+            isSubmitting={lobbySubmitting}
           />
         </Suspense>
       )}
@@ -769,8 +899,11 @@ function App() {
         <div className="max-w-6xl mx-auto py-4">
           <header className="text-center mb-5">
             <img
-              src="/KillOrDieLogo.png"
+              src="/KillOrDieLogo.webp"
               alt="Kill or Die"
+              width={760}
+              height={264}
+              decoding="async"
               className="mx-auto block rounded-xl my-2 max-h-[clamp(90px,18vh,170px)] w-auto"
             />
             <h1 className="text-2xl sm:text-3xl font-bold text-white mb-1">Kill or Die</h1>
@@ -836,7 +969,7 @@ function App() {
               setStatsTargetUserId(targetId);
               setCurrentView('stats');
             }}
-            localization={localization}
+            localization={safeLocalization}
           />
         </Suspense>
       )}
@@ -872,19 +1005,40 @@ function App() {
         </Suspense>
       )}
 
-      {currentView === 'admin-tests' && currentUser && (
-        <Suspense fallback={<LoadingFallback message="Carregando laboratório de testes..." />}>
-          <TestRunnerPage
-            user={currentUser}
-            gameData={gameData}
-            localization={localization}
-            onBack={() => {
-              window.history.replaceState({ kodView: 'menu' }, '', '/');
-              setCurrentView('menu');
-            }}
-          />
-        </Suspense>
-      )}
+      {currentView === 'admin-tests' &&
+        currentUser &&
+        (isTestEnvironment() ? (
+          <Suspense fallback={<LoadingFallback message="Carregando laboratório de testes..." />}>
+            <TestRunnerPage
+              user={currentUser}
+              gameData={gameData}
+              localization={safeLocalization}
+              onBack={() => {
+                window.history.replaceState({ kodView: 'menu' }, '', '/');
+                setCurrentView('menu');
+              }}
+            />
+          </Suspense>
+        ) : (
+          <section className="max-w-md mx-auto py-16 px-4" aria-label="Acesso restrito">
+            <div className="kod-card border-2 border-kod-danger p-6 text-center">
+              <h1 className="text-lg font-bold text-kod-danger mb-2">🔒 Acesso Restrito</h1>
+              <p className="text-sm text-kod-main mb-4">
+                O Laboratório de Testes só fica disponível em ambiente de teste.
+              </p>
+              <button
+                type="button"
+                className="kod-btn kod-btn-sm kod-btn-outline"
+                onClick={() => {
+                  window.history.replaceState({ kodView: 'menu' }, '', '/');
+                  setCurrentView('menu');
+                }}
+              >
+                ← Voltar ao Menu
+              </button>
+            </div>
+          </section>
+        ))}
     </main>
   );
 }

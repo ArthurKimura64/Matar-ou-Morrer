@@ -1,4 +1,3 @@
-import React from 'react';
 import BaseModal from './BaseModal';
 
 const CONFIRM_BTN_CLASSES = {
@@ -17,6 +16,7 @@ const ConfirmModal = ({
   confirmLabel = 'Confirmar',
   cancelLabel = 'Cancelar',
   confirmVariant = 'danger',
+  loading = false,
   onConfirm,
   onCancel
 }) => (
@@ -25,14 +25,21 @@ const ConfirmModal = ({
     onClose={onCancel}
     title={title}
     borderVariant={confirmVariant}
+    disableClose={loading}
     footer={
       <>
-        <button type="button" className="kod-btn kod-btn-sm kod-btn-secondary px-3" onClick={onCancel}>
+        <button
+          type="button"
+          className="kod-btn kod-btn-sm kod-btn-secondary px-3"
+          disabled={loading}
+          onClick={onCancel}
+        >
           {cancelLabel}
         </button>
         <button
           type="button"
           className={`kod-btn kod-btn-sm font-bold px-3 ${CONFIRM_BTN_CLASSES[confirmVariant] || 'kod-btn-danger'}`}
+          disabled={loading}
           onClick={onConfirm}
         >
           {confirmLabel}

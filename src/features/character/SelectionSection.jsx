@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo } from 'react';
+import { memo, useCallback, useMemo } from 'react';
 import { sanitizeHtml } from '../../utils/sanitize';
 import { getCategoryStyle } from '../../utils/categoryStyles';
 
@@ -7,7 +7,6 @@ const EMPTY_ARRAY = [];
 const SelectionSection = ({
   type,
   config,
-  actor,
   localization,
   onSelectionChange,
   globalSelectedIds = new Set(),
@@ -23,7 +22,7 @@ const SelectionSection = ({
     [selectedItems]
   );
 
-  const hasData = Boolean(config.data && config.data.length);
+  const hasData = Boolean(config.data?.length);
   const catStyle = getCategoryStyle(config.color);
 
   const handleItemToggle = useCallback(
@@ -73,7 +72,7 @@ const SelectionSection = ({
                 itemSelected
                   ? `border-2 ${catStyle.border} bg-kod-card-inner shadow-[0_0_18px_rgba(var(--card-color-rgb),0.32)]`
                   : !itemSelected && maxSelected
-                  ? 'border-dashed border-kod-border opacity-60 grayscale-[45%] bg-kod-input'
+                  ? 'border-dashed border-kod-border opacity-60 grayscale-45 bg-kod-input'
                   : 'border-kod-border hover:border-kod-accent/60'
               }`}
               style={{ '--card-color-rgb': catStyle.rgb }}

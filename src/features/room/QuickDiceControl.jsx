@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { SUPPORTED_DICE } from '../../rules';
 
 const QuickDiceControl = ({
@@ -32,7 +32,7 @@ const QuickDiceControl = ({
       <div
         role="toolbar"
         aria-label="Rolagem rápida de dados"
-        className="hidden md:inline-flex fixed bottom-4 left-4 z-[32] items-center gap-1.5 px-2.5 py-2 rounded-2xl bg-sky-950/90 border border-sky-300/60 shadow-[0_10px_28px_rgba(56,189,248,0.28)] backdrop-blur-md"
+        className="hidden md:inline-flex fixed bottom-4 left-4 z-32 items-center gap-1.5 px-2.5 py-2 rounded-2xl bg-sky-950/90 border border-sky-300/60 shadow-[0_10px_28px_rgba(56,189,248,0.28)] backdrop-blur-md"
       >
         <span className="text-sm text-sky-300 font-bold pr-0.5 select-none" aria-hidden="true">
           🎲
@@ -68,7 +68,7 @@ const QuickDiceControl = ({
           {isHistoryOpen ? '▶' : '📜'}
         </span>
         {!isHistoryOpen && unreadCount > 0 && (
-          <span className="kod-sidebar-toggle-badge min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center bg-kod-base text-sky-300 border border-sky-300/60">
+          <span className="kod-sidebar-toggle-badge min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center bg-kod-base text-sky-300 border border-sky-300/60">
             {badgeText}
           </span>
         )}
@@ -107,7 +107,7 @@ const QuickDiceControl = ({
           >
             <span aria-hidden="true">📜</span>
             {unreadCount > 0 && (
-              <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-sky-300 text-zinc-950 text-[10px] font-extrabold inline-flex items-center justify-center">
+              <span className="min-w-4 h-4 px-1 rounded-full bg-sky-300 text-zinc-950 text-[10px] font-extrabold inline-flex items-center justify-center">
                 {badgeText}
               </span>
             )}
@@ -137,7 +137,7 @@ const QuickDiceControl = ({
         <span className="text-[11px] font-bold leading-tight">Dados</span>
 
         {!isHistoryOpen && unreadCount > 0 && (
-          <span className="kod-sidebar-toggle-badge min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center bg-kod-base text-sky-300 border border-sky-300/60">
+          <span className="kod-sidebar-toggle-badge min-w-4.5 h-4.5 px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center bg-kod-base text-sky-300 border border-sky-300/60">
             {badgeText}
           </span>
         )}

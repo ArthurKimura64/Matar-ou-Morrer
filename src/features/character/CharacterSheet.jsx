@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState, useEffect, useCallback } from 'react';
+import { memo, useMemo, useState, useEffect, useCallback } from 'react';
 import { useToast } from '../../hooks/useToast';
 import Counter from '../../components/Counter';
 import SquaresCounter from '../../components/SquaresCounter';
@@ -42,6 +42,7 @@ const CharacterSheet = ({
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showSoftResetConfirm, setShowSoftResetConfirm] = useState(false);
   const [activeFilter, setActiveFilter] = useState('all');
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
   const [showPadLegend, setShowPadLegend] = useState(false);
 
   const slotClassName = compactColumns ? 'kod-sheet-card-slot-compact' : 'kod-sheet-card-slot';
@@ -187,6 +188,20 @@ const CharacterSheet = ({
       isPassiveSpecial || isSpecial ? items.filter((it) => unlockedItems.has(it.ID)).length : 0;
     const catStyle = getCategoryStyle(section.color);
 
+    const visibleItems = onlyAvailable
+      ? items.filter((item) => {
+          const isBlocked =
+            Utils.transformationSystem.hasTransformation(actor) &&
+            !Utils.transformationSystem.canUseItem(item, currentMode === 'mode2', actor);
+          if (isBlocked) return false;
+          if (usedItems.has(item.ID)) return false;
+          if ((isSpecial || isPassiveSpecial) && !unlockedItems.has(item.ID)) return false;
+          return true;
+        })
+      : items;
+
+    const hiddenCount = items.length - visibleItems.length;
+
     return (
       <section key={section.key} className="mb-6" aria-label={section.title}>
         <div className="flex flex-wrap items-center justify-center gap-2 mb-2.5">
@@ -196,39 +211,50 @@ const CharacterSheet = ({
               🔓 {unlockedCount}/{items.length} desbloqueada(s) • 💀 Abates: {killCount}
             </span>
           )}
+          {onlyAvailable && hiddenCount > 0 && (
+            <span className="kod-badge bg-kod-sec text-kod-muted text-[11px]">
+              {hiddenCount} oculta(s)
+            </span>
+          )}
         </div>
 
-        <div className="kod-cards-flex mb-3">
-          {items.map((item) => {
-            const isBlocked =
-              Utils.transformationSystem.hasTransformation(actor) &&
-              !Utils.transformationSystem.canUseItem(item, currentMode === 'mode2', actor);
+        {visibleItems.length === 0 ? (
+          <p className="text-center text-xs text-kod-muted my-3">
+            Nenhuma carta disponível nesta seção com o filtro atual.
+          </p>
+        ) : (
+          <div className="kod-cards-flex mb-3">
+            {visibleItems.map((item) => {
+              const isBlocked =
+                Utils.transformationSystem.hasTransformation(actor) &&
+                !Utils.transformationSystem.canUseItem(item, currentMode === 'mode2', actor);
 
-            return (
-              <SheetItemCard
-                key={item.ID}
-                item={item}
-                section={section}
-                actor={actor}
-                currentMode={currentMode}
-                localization={localization}
-                isBlocked={isBlocked}
-                isUsed={usedItems.has(item.ID)}
-                isUnlocked={unlockedItems.has(item.ID)}
-                isExposed={exposedCards.has(item.ID)}
-                isConverted={vlast.isConvertedPassive(section.key, item.ID)}
-                isVlast={vlast.isVlast}
-                slotClassName={slotClassName}
-                onToggleExposure={handleToggleCardExposure}
-                onUnlockItem={handleUnlockItem}
-                onUseItem={handleUseItem}
-                onToggleConvertPower={vlast.toggleConvertPower}
-                onQuickAttack={canQuickAttack ? onQuickAttack : null}
-                timingContext={timingContext}
-              />
-            );
-          })}
-        </div>
+              return (
+                <SheetItemCard
+                  key={item.ID}
+                  item={item}
+                  section={section}
+                  actor={actor}
+                  currentMode={currentMode}
+                  localization={localization}
+                  isBlocked={isBlocked}
+                  isUsed={usedItems.has(item.ID)}
+                  isUnlocked={unlockedItems.has(item.ID)}
+                  isExposed={exposedCards.has(item.ID)}
+                  isConverted={vlast.isConvertedPassive(section.key, item.ID)}
+                  isVlast={vlast.isVlast}
+                  slotClassName={slotClassName}
+                  onToggleExposure={handleToggleCardExposure}
+                  onUnlockItem={handleUnlockItem}
+                  onUseItem={handleUseItem}
+                  onToggleConvertPower={vlast.toggleConvertPower}
+                  onQuickAttack={canQuickAttack ? onQuickAttack : null}
+                  timingContext={timingContext}
+                />
+              );
+            })}
+          </div>
+        )}
 
         {(isPassiveSpecial || isSpecial) && (
           <div className="flex flex-wrap justify-center gap-2 mb-3">
@@ -335,7 +361,7 @@ const CharacterSheet = ({
 
         {Utils.transformationSystem.hasTransformation(actor) && (
           <section className="text-center mb-3" aria-label="Modo de combate do personagem">
-            <div className="inline-flex rounded-kod-btn overflow-hidden border border-kod-border" role="group">
+            <fieldset className="inline-flex rounded-kod-btn overflow-hidden border border-kod-border p-0 m-0">
               {Utils.modeSystem.getModes(actor).map((mode) => {
                 const isActive = currentMode === mode;
                 const isMode2 = mode === 'mode2';
@@ -353,7 +379,7 @@ const CharacterSheet = ({
                   </button>
                 );
               })}
-            </div>
+            </fieldset>
             <div className="mt-1.5 text-xs text-kod-muted">
               {Utils.transformationSystem.getTransformationName(actor, localization)}
             </div>
@@ -444,6 +470,20 @@ const CharacterSheet = ({
             <button
               type="button"
               className={`kod-btn kod-btn-sm ${
+                onlyAvailable
+                  ? 'kod-btn-success'
+                  : 'kod-btn-outline border-kod-success/60 text-kod-success hover:bg-kod-success/15'
+              }`}
+              aria-pressed={onlyAvailable}
+              onClick={() => setOnlyAvailable((prev) => !prev)}
+              title="Esconde cartas já usadas, bloqueadas ou indisponíveis no modo atual"
+            >
+              ✅ Só disponíveis
+            </button>
+
+            <button
+              type="button"
+              className={`kod-btn kod-btn-sm ${
                 showPadLegend
                   ? 'kod-btn-info'
                   : 'kod-btn-outline border-kod-info/60 text-kod-info hover:bg-kod-info/15'
@@ -507,6 +547,8 @@ const CharacterSheet = ({
                     unlockedItems={unlockedItems}
                     onUnlockItem={handleUnlockItem}
                     onLockItems={() => handleLockItems(section.key)}
+                    onQuickAttack={canQuickAttack ? onQuickAttack : null}
+                    onlyAvailable={onlyAvailable}
                     timingContext={timingContext}
                     slotClassName={slotClassName}
                   />

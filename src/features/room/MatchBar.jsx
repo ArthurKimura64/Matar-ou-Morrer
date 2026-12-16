@@ -1,8 +1,9 @@
-import React, { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import BaseModal from '../../components/BaseModal';
 import ConfirmModal from '../../components/ConfirmModal';
-import { useRoomContext } from '../../context/RoomContext';
+import { useRoomLive, useRoomStatic } from '../../context/RoomContext';
 import { RoomService } from '../../services/roomService';
+import RevivePlayerModal from './RevivePlayerModal';
 
 const MatchBar = ({
   room: roomProp,
@@ -17,15 +18,16 @@ const MatchBar = ({
   localization: localizationProp,
   compact = false
 }) => {
-  const ctx = useRoomContext();
-  const room = roomProp ?? ctx?.roomData;
-  const roomId = roomIdProp ?? ctx?.roomId ?? room?.id;
-  const currentPlayer = currentPlayerProp ?? ctx?.currentPlayerData;
-  const players = playersProp ?? ctx?.players ?? [];
-  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (ctx?.matchStatus ?? room?.match_status);
-  const isAlive = isAliveProp !== undefined ? isAliveProp : (ctx?.isAlive ?? true);
-  const isInMatch = isInMatchProp !== undefined ? isInMatchProp : (ctx?.isInMatch ?? false);
-  const localization = localizationProp ?? ctx?.localization ?? {};
+  const staticCtx = useRoomStatic();
+  const liveCtx = useRoomLive();
+  const room = roomProp ?? liveCtx?.roomData;
+  const roomId = roomIdProp ?? staticCtx?.roomId ?? room?.id;
+  const currentPlayer = currentPlayerProp ?? liveCtx?.currentPlayerData;
+  const players = playersProp ?? liveCtx?.players ?? [];
+  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (liveCtx?.matchStatus ?? room?.match_status);
+  const isAlive = isAliveProp !== undefined ? isAliveProp : (liveCtx?.isAlive ?? true);
+  const isInMatch = isInMatchProp !== undefined ? isInMatchProp : (liveCtx?.isInMatch ?? false);
+  const localization = localizationProp ?? staticCtx?.localization ?? {};
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
@@ -428,75 +430,17 @@ const MatchBar = ({
       />
 
       {/* Modal de Ressuscitar (Próprio Jogador) */}
-      <BaseModal
+      <RevivePlayerModal
         show={showReviveModal}
-        onClose={() => !loading && setShowReviveModal(false)}
-        title="✨ Ressuscitar na Partida"
-        subtitle="Informe com quantos pontos de Vida seu personagem retorna"
-        borderVariant="success"
-        maxWidth="440px"
-        disableClose={loading}
-        footer={
-          <>
-            <button
-              type="button"
-              className="kod-btn kod-btn-sm kod-btn-secondary px-3"
-              disabled={loading}
-              onClick={() => setShowReviveModal(false)}
-            >
-              {localization['UI.Common.Cancel'] || 'Cancelar'}
-            </button>
-            <button
-              type="submit"
-              form="self-revive-form"
-              className="kod-btn kod-btn-sm kod-btn-success font-bold px-4"
-              disabled={loading}
-            >
-              {loading ? '⏳ Ressuscitando...' : '✨ Confirmar Ressurreição'}
-            </button>
-          </>
-        }
-      >
-        <form id="self-revive-form" onSubmit={handleSelfRevive} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-kod-main mb-1.5">Atalhos rápidos de Vida</label>
-            <div className="grid grid-cols-4 gap-2">
-              {[5, 15, 20, 40].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  className={`kod-btn kod-btn-sm font-bold ${
-                    Number(reviveHp) === preset ? 'kod-btn-success' : 'kod-btn-secondary'
-                  }`}
-                  onClick={() => setReviveHp(preset)}
-                >
-                  ❤️ {preset}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="self-revive-hp" className="block text-xs font-semibold text-kod-main mb-1">
-              Vida ao ressuscitar
-            </label>
-            <input
-              id="self-revive-hp"
-              type="number"
-              className="kod-input font-bold text-center"
-              min={1}
-              max={999}
-              value={reviveHp}
-              onChange={(e) => setReviveHp(e.target.value)}
-              required
-            />
-          </div>
-
-          <div className="rounded-kod-btn border border-kod-info/40 bg-kod-info/10 px-3 py-2 text-xs text-kod-main leading-relaxed">
-            ℹ️ Quem te eliminou <strong>mantém o abate</strong>. Você voltará à fila de turnos e seu pino no mapa será reativado.
-          </div>
-        </form>
-      </BaseModal>
+        onClose={() => setShowReviveModal(false)}
+        onSubmit={handleSelfRevive}
+        hpValue={reviveHp}
+        onHpChange={setReviveHp}
+        loading={loading}
+        formId="self-revive-form"
+        inputId="self-revive-hp"
+        cancelLabel={localization['UI.Common.Cancel'] || 'Cancelar'}
+      />
 
       <ConfirmModal
         show={showCancelModal}

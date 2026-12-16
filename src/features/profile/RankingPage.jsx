@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import authService from '../../services/authService';
 
 const LEADERBOARD_TYPES = [
@@ -14,28 +14,36 @@ const RankingPage = ({ user, onBack, onInspectPlayer, localization }) => {
   const [loading, setLoading] = useState(true);
   const [userRank, setUserRank] = useState(null);
   const [showFormula, setShowFormula] = useState(false);
+  const loadSeqRef = useRef(0);
 
   const loadLeaderboard = useCallback(
     async (type, forceRefresh = false) => {
+      const seq = ++loadSeqRef.current;
       setLoading(true);
       try {
         const data = await authService.getLeaderboard(type, 50, forceRefresh);
+        if (seq !== loadSeqRef.current) return;
         setLeaderboard(data || []);
 
         if (user) {
           const inList = (data || []).some((e) => e.user_id === user.id);
           if (!inList) {
             const rank = await authService.getUserRankPosition(user.id, type, forceRefresh);
+            if (seq !== loadSeqRef.current) return;
             setUserRank(rank);
           } else {
             setUserRank(null);
           }
         }
       } catch (err) {
+        if (seq !== loadSeqRef.current) return;
         console.error('Erro ao carregar ranking:', err);
         setLeaderboard([]);
+      } finally {
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
-      setLoading(false);
     },
     [user]
   );
@@ -46,8 +54,15 @@ const RankingPage = ({ user, onBack, onInspectPlayer, localization }) => {
 
   const getStatValue = (entry) => {
     const type = LEADERBOARD_TYPES.find((t) => t.key === activeTab);
-    const val = entry[type?.column] || 0;
+    const val = entry?.[type?.column] || 0;
     return activeTab === 'composite' ? Number(val).toFixed(0) : val;
+  };
+
+  const getUserRankUnit = () => {
+    if (activeTab === 'wins') return localization?.['UI.Ranking.Stats.Wins'] || 'vitórias';
+    if (activeTab === 'eliminations') return 'eliminações';
+    if (activeTab === 'survival') return 'pts sobrev.';
+    return localization?.['UI.Common.Points'] || 'pts';
   };
 
   const getMedalEmoji = (index) => {
@@ -68,9 +83,12 @@ const RankingPage = ({ user, onBack, onInspectPlayer, localization }) => {
     <section className="max-w-5xl mx-auto py-4 pb-10" aria-label="Ranking global">
       <header className="text-center mb-5">
         <img
-          src="/KillOrDieLogo.png"
+          src="/KillOrDieLogo.webp"
           alt="Kill or Die"
-          className="mx-auto block rounded-xl my-2 max-h-[120px] w-auto"
+          width={760}
+          height={264}
+          decoding="async"
+          className="mx-auto block rounded-xl my-2 max-h-30 w-auto"
         />
         <div className="flex justify-center gap-2 mb-3">
           <button type="button" className="kod-btn kod-btn-sm kod-btn-outline" onClick={onBack}>
@@ -122,7 +140,7 @@ const RankingPage = ({ user, onBack, onInspectPlayer, localization }) => {
             </h3>
 
             <div className="p-2.5 rounded-kod-btn bg-kod-primary/10 border border-kod-primary/30">
-              <code className="text-xs sm:text-sm text-kod-main break-words">
+              <code className="text-xs sm:text-sm text-kod-main wrap-break-word">
                 {localization?.['UI.Ranking.Formula'] ||
                   'Score = [(Win Rate × 4) + (Méd. Eliminações × 45) + (Méd. Sobrevivência × 20)] × Fator de Volume + (Vitórias × 15)'}
               </code>
@@ -208,7 +226,7 @@ const RankingPage = ({ user, onBack, onInspectPlayer, localization }) => {
             </div>
           </div>
           <span className="text-base font-bold text-kod-warning">
-            {Number(userRank.stats.composite_score || 0).toFixed(0)} {localization?.['UI.Common.Points'] || 'pts'}
+            {getStatValue(userRank.stats)} {getUserRankUnit()}
           </span>
         </div>
       )}
@@ -256,43 +274,80 @@ const RankingPage = ({ user, onBack, onInspectPlayer, localization }) => {
                 {leaderboard.map((entry, idx) => {
                   const isCurrentUser = user && entry.user_id === user.id;
                   const canInspect = Boolean(onInspectPlayer && entry.user_id);
+                  const playerName =
+                    entry.profile?.display_name || localization?.['UI.Common.DefaultPlayer'] || 'Jogador';
                   return (
                     <tr
                       key={entry.user_id}
                       className={`transition-colors hover:bg-kod-card-hover ${
                         isCurrentUser ? 'bg-kod-primary/15' : ''
-                      } ${canInspect ? 'cursor-pointer' : ''}`}
-                      onClick={canInspect ? () => onInspectPlayer(entry.user_id) : undefined}
-                      title={canInspect ? 'Ver estatísticas completas do jogador' : undefined}
+                      }`}
                     >
                       <td className="py-2.5 px-3 font-semibold">
                         <span className={idx < 3 ? 'text-lg' : 'text-xs text-kod-muted'}>{getMedalEmoji(idx)}</span>
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="flex items-center gap-2">
-                          {entry.profile?.avatar_url ? (
-                            <img
-                              src={entry.profile.avatar_url}
-                              alt=""
-                              width="28"
-                              height="28"
-                              className="rounded-full object-cover shrink-0"
-                            />
-                          ) : (
-                            <span className="text-base shrink-0" aria-hidden="true">
-                              👤
-                            </span>
-                          )}
-                          <span className={`text-kod-main ${isCurrentUser ? 'font-bold' : ''}`}>
-                            {entry.profile?.display_name || localization?.['UI.Common.DefaultPlayer'] || 'Jogador'}
-                            {isCurrentUser && (
-                              <small className="text-kod-primary ml-1">
-                                {localization?.['UI.Ranking.YouIndicator'] || '(você)'}
-                              </small>
+                        {canInspect ? (
+                          <button
+                            type="button"
+                            className="flex items-center gap-2 text-left bg-transparent border-0 p-0 w-full cursor-pointer group focus-visible:outline-2 focus-visible:outline-kod-accent rounded"
+                            onClick={() => onInspectPlayer(entry.user_id)}
+                            aria-label={`Ver estatísticas completas de ${playerName}`}
+                          >
+                            {entry.profile?.avatar_url ? (
+                              <img
+                                src={entry.profile.avatar_url}
+                                alt=""
+                                width="28"
+                                height="28"
+                                className="rounded-full object-cover shrink-0"
+                              />
+                            ) : (
+                              <span className="text-base shrink-0" aria-hidden="true">
+                                👤
+                              </span>
                             )}
-                          </span>
-                          {canInspect && <small className="text-kod-info opacity-75">↗</small>}
-                        </div>
+                            <span
+                              className={`text-kod-main group-hover:text-white group-hover:underline ${
+                                isCurrentUser ? 'font-bold' : ''
+                              }`}
+                            >
+                              {playerName}
+                              {isCurrentUser && (
+                                <small className="text-kod-primary ml-1">
+                                  {localization?.['UI.Ranking.YouIndicator'] || '(você)'}
+                                </small>
+                              )}
+                            </span>
+                            <small className="text-kod-info opacity-75" aria-hidden="true">
+                              ↗
+                            </small>
+                          </button>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            {entry.profile?.avatar_url ? (
+                              <img
+                                src={entry.profile.avatar_url}
+                                alt=""
+                                width="28"
+                                height="28"
+                                className="rounded-full object-cover shrink-0"
+                              />
+                            ) : (
+                              <span className="text-base shrink-0" aria-hidden="true">
+                                👤
+                              </span>
+                            )}
+                            <span className={`text-kod-main ${isCurrentUser ? 'font-bold' : ''}`}>
+                              {playerName}
+                              {isCurrentUser && (
+                                <small className="text-kod-primary ml-1">
+                                  {localization?.['UI.Ranking.YouIndicator'] || '(você)'}
+                                </small>
+                              )}
+                            </span>
+                          </div>
+                        )}
                       </td>
                       <td className="py-2.5 px-2 text-center text-kod-muted hidden sm:table-cell">
                         {entry.total_matches}

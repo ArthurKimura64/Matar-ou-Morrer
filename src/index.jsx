@@ -13,8 +13,7 @@ const AppBootstrap = () => {
   const startApp = useCallback(async () => {
     setBootError(null);
     try {
-      await initSupabase();
-      const mod = await import('./App');
+      const [, mod] = await Promise.all([initSupabase(), import('./App')]);
       setAppComponent(() => mod.default);
     } catch (err) {
       console.error('Erro ao inicializar a aplicação:', err);
@@ -29,7 +28,7 @@ const AppBootstrap = () => {
   if (bootError) {
     return (
       <main className="min-h-screen w-full flex items-center justify-center p-4">
-        <section className="kod-card border-2 border-kod-danger p-6 text-center w-full max-w-[460px]">
+        <section className="kod-card border-2 border-kod-danger p-6 text-center w-full max-w-115">
           <div className="text-4xl mb-2" aria-hidden="true">
             ⚠️
           </div>

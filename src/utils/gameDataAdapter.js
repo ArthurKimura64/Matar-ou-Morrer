@@ -48,7 +48,8 @@ export function adaptGameData(rawData) {
 
   const normalizedActors = toSafeArray(rawData.ActorDefinitions).map((actor) => {
     const rawDefense = actor.NumberOfDefenseDices;
-    const isDefenseRuleText = typeof rawDefense === 'string' && Number.isNaN(parseInt(rawDefense, 10));
+    const isDefenseRuleText =
+      typeof rawDefense === 'string' && rawDefense.trim() !== '' && !/^\s*\d+\s*$/.test(rawDefense);
 
     return {
       ...actor,

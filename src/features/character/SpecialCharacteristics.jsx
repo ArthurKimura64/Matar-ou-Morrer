@@ -1,4 +1,3 @@
-import React from 'react';
 import { sanitizeHtml } from '../../utils/sanitize';
 
 const SpecialCharacteristics = ({
@@ -41,7 +40,7 @@ const SpecialCharacteristics = ({
     >
       {nonCounterCharacteristics.map((specialId) => {
         const spec = gameData.SpecialDefinitions?.find((s) => s.ID === specialId);
-        if (!spec || spec.Type !== 'textbox') return null;
+        if (spec?.Type !== 'textbox') return null;
 
         const title =
           localization[spec.Title] ||
@@ -62,8 +61,9 @@ const SpecialCharacteristics = ({
               <label
                 htmlFor={`special-note-${specialId}`}
                 className="text-sm font-bold text-white mb-2"
-                dangerouslySetInnerHTML={{ __html: sanitizeHtml(title) }}
-              />
+              >
+                <span dangerouslySetInnerHTML={{ __html: sanitizeHtml(title) }} />
+              </label>
               <textarea
                 id={`special-note-${specialId}`}
                 rows="4"

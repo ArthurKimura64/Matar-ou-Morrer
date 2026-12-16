@@ -80,7 +80,8 @@ export function hydrateSelections(rawSelections, gameData) {
   const resolveItem = (entry) => {
     if (!entry) return null;
     if (typeof entry === 'string') return defIndex.get(entry) || { ID: entry };
-    if (entry.ID && defIndex.has(entry.ID)) return defIndex.get(entry.ID);
+    const entryId = entry.ID || entry.id;
+    if (entryId && defIndex.has(entryId)) return defIndex.get(entryId);
     return entry;
   };
 
@@ -170,16 +171,15 @@ export function buildPublicCharacteristicsSummary({
     const copiedIds = new Set(copiedItems.map(extractId).filter(Boolean));
     let effectiveItems = [...baseItems, ...copiedItems];
 
-    if (convertedPowerItems.length > 0) {
-      if (key === 'powers') {
-        effectiveItems = effectiveItems.filter((item) => !convertedSet.has(extractId(item)));
-        summary[key].total = Math.max(0, effectiveItems.length);
-      } else if (key === 'passives') {
-        effectiveItems = [...effectiveItems, ...convertedPowerItems];
-        summary[key].total = Math.max(summary[key].total, effectiveItems.length);
-      }
-    } else if (summary[key].total === 0) {
-      summary[key].total = effectiveItems.length;
+    if (convertedPowerItems.length > 0 && key === 'powers') {
+      effectiveItems = effectiveItems.filter((item) => !convertedSet.has(extractId(item)));
+      summary[key].total = Math.max(0, effectiveItems.length);
+    } else if (convertedPowerItems.length > 0 && key === 'passives') {
+      effectiveItems = [...effectiveItems, ...convertedPowerItems];
+      summary[key].total = Math.max(summary[key].total, effectiveItems.length);
+    } else {
+      // Garante que cartas copiadas via Copycat nunca gerem available > total
+      summary[key].total = Math.max(summary[key].total, effectiveItems.length);
     }
 
     if (key === 'passiveSpecials') {

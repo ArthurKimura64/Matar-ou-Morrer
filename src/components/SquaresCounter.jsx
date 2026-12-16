@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 const SquaresCounter = ({
   id,
@@ -45,7 +45,7 @@ const SquaresCounter = ({
     : `${currentValue}/${clampedMax}`;
 
   return (
-    <div className="flex flex-col items-center p-2 max-w-[230px]">
+    <div className="flex flex-col items-center p-2 max-w-57.5">
       <div className="text-sm font-bold text-kod-main mb-1 text-center">
         {title}{' '}
         <small
@@ -80,7 +80,7 @@ const SquaresCounter = ({
             : `${title}: ${currentValue} de ${clampedMax}`
         }
       >
-        <span className="flex flex-wrap justify-center gap-2 max-w-[208px] pt-1">
+        <span className="flex flex-wrap justify-center gap-2 max-w-52 pt-1">
           {Array.from({ length: clampedMax }).map((_, idx) => {
             const index = idx + 1;
             const marked = index <= currentValue;
@@ -115,7 +115,7 @@ const SquaresCounter = ({
           <>
             <button
               type="button"
-              className="kod-btn kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/20 h-7 min-w-[34px] px-2 py-0 rounded-full text-xs font-bold"
+              className="kod-btn kod-btn-outline border-kod-warning text-kod-warning hover:bg-kod-warning/20 h-7 min-w-8.5 px-2 py-0 rounded-full text-xs font-bold"
               onClick={handleUnmarkLast}
               title={isRemainingMode ? 'Recuperar 1 uso (+1)' : 'Desfazer última marcação (−1)'}
               aria-label={isRemainingMode ? 'Recuperar 1 uso' : 'Desfazer última marcação'}
@@ -124,7 +124,7 @@ const SquaresCounter = ({
             </button>
             <button
               type="button"
-              className="kod-btn kod-btn-secondary h-7 min-w-[34px] px-2 py-0 rounded-full text-xs font-bold"
+              className="kod-btn kod-btn-secondary h-7 min-w-8.5 px-2 py-0 rounded-full text-xs font-bold"
               onClick={handleReset}
               title={localization['UI.Counter.ResetCount'] || 'Reiniciar contagem'}
               aria-label={localization['UI.Counter.ResetCount'] || 'Reiniciar contagem'}

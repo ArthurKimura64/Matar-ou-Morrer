@@ -1,8 +1,7 @@
-import React from 'react';
 
 const ViewLoader = ({ label = 'Carregando...' }) => (
   <div
-    className="flex flex-col items-center justify-center py-12 text-kod-muted min-h-[240px]"
+    className="flex flex-col items-center justify-center py-12 text-kod-muted min-h-60"
     role="status"
     aria-live="polite"
   >

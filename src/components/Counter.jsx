@@ -1,45 +1,129 @@
-import React, { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
-const Counter = ({ id, title, value, min, max, onChange, readOnly, quickStep = null }) => {
+const Counter = ({ id, title, value, min = 0, max = null, onChange, readOnly, quickStep = null }) => {
+  const safeMin = typeof min === 'number' && Number.isFinite(min) ? min : 0;
+  const hasMax = max !== null && max !== undefined && Number.isFinite(Number(max));
+  const safeMax = hasMax ? Number(max) : null;
+
+  const clampValue = useCallback(
+    (num) => {
+      if (safeMax === null) return Math.max(num, safeMin);
+      return Math.max(Math.min(num, safeMax), safeMin);
+    },
+    [safeMin, safeMax]
+  );
+
+  const [draft, setDraft] = useState(String(value ?? safeMin));
+  const [isEditing, setIsEditing] = useState(false);
+  const cancelNextBlurRef = useRef(false);
+  const valueOnFocusRef = useRef(value);
+
+  useEffect(() => {
+    if (!isEditing) {
+      setDraft(String(value ?? safeMin));
+    }
+  }, [value, safeMin, isEditing]);
+
   const handleDecrement = useCallback(() => {
-    onChange(Math.max(value - 1, min));
-  }, [value, min, onChange]);
+    const next = clampValue((Number(value) || 0) - 1);
+    setDraft(String(next));
+    onChange(next);
+  }, [value, clampValue, onChange]);
 
   const handleIncrement = useCallback(() => {
-    const newValue = max === null || max === undefined ? value + 1 : Math.min(value + 1, max);
-    onChange(newValue);
-  }, [value, max, onChange]);
+    const next = clampValue((Number(value) || 0) + 1);
+    setDraft(String(next));
+    onChange(next);
+  }, [value, clampValue, onChange]);
 
   const handleQuickDelta = useCallback(
     (delta) => {
-      const rawValue = value + delta;
-      const clampedValue =
-        max === null || max === undefined
-          ? Math.max(rawValue, min)
-          : Math.max(Math.min(rawValue, max), min);
-      onChange(clampedValue);
+      const next = clampValue((Number(value) || 0) + delta);
+      setDraft(String(next));
+      onChange(next);
     },
-    [value, min, max, onChange]
+    [value, clampValue, onChange]
+  );
+
+  const commitDraft = useCallback(
+    (raw) => {
+      const trimmed = String(raw).trim();
+      if (trimmed === '' || trimmed === '-') {
+        setDraft(String(value ?? safeMin));
+        return;
+      }
+      const parsed = Number.parseInt(trimmed, 10);
+      if (Number.isNaN(parsed)) {
+        setDraft(String(value ?? safeMin));
+        return;
+      }
+      const clamped = clampValue(parsed);
+      setDraft(String(clamped));
+      if (clamped !== value) {
+        onChange(clamped);
+      }
+    },
+    [value, safeMin, clampValue, onChange]
   );
 
   const handleChange = useCallback(
     (e) => {
-      const newValue = parseInt(e.target.value, 10) || min;
-      const clampedValue =
-        max === null || max === undefined
-          ? Math.max(newValue, min)
-          : Math.max(Math.min(newValue, max), min);
-      onChange(clampedValue);
+      const raw = e.target.value;
+      setDraft(raw);
+
+      const trimmed = raw.trim();
+      if (trimmed === '' || trimmed === '-') return;
+
+      const parsed = Number.parseInt(trimmed, 10);
+      if (Number.isNaN(parsed)) return;
+
+      // Atualiza imediatamente se já estiver dentro da faixa; fora da faixa ajusta no blur/Enter
+      if (parsed >= safeMin && (safeMax === null || parsed <= safeMax)) {
+        onChange(parsed);
+      }
     },
-    [min, max, onChange]
+    [safeMin, safeMax, onChange]
+  );
+
+  const handleFocus = useCallback(() => {
+    valueOnFocusRef.current = value;
+    setIsEditing(true);
+  }, [value]);
+
+  const handleBlur = useCallback(() => {
+    setIsEditing(false);
+    if (cancelNextBlurRef.current) {
+      cancelNextBlurRef.current = false;
+      setDraft(String(valueOnFocusRef.current ?? safeMin));
+      return;
+    }
+    commitDraft(draft);
+  }, [commitDraft, draft, safeMin]);
+
+  const handleKeyDown = useCallback(
+    (e) => {
+      if (e.key === 'Enter') {
+        e.currentTarget.blur();
+      } else if (e.key === 'Escape') {
+        e.stopPropagation();
+        cancelNextBlurRef.current = true;
+        const original = valueOnFocusRef.current;
+        setDraft(String(original ?? safeMin));
+        if (original !== value) {
+          onChange(original);
+        }
+        e.currentTarget.blur();
+      }
+    },
+    [value, safeMin, onChange]
   );
 
   return (
-    <div className="flex flex-col items-center justify-center p-2 min-w-[155px]">
+    <div className="flex flex-col items-center justify-center p-2 min-w-38.75">
       <div className="text-sm font-bold text-kod-main mb-1.5 text-center">{title}</div>
 
       {readOnly ? (
-        <div className="flex items-center justify-center min-h-[38px]">
+        <div className="flex items-center justify-center min-h-9.5">
           <span className="text-2xl font-bold text-white tabular-nums">{value}</span>
         </div>
       ) : (
@@ -56,11 +140,15 @@ const Counter = ({ id, title, value, min, max, onChange, readOnly, quickStep = n
             <input
               id={`counter-${id}`}
               type="number"
-              className="kod-input w-[68px] text-center font-bold text-base py-1.5 px-2 tabular-nums"
-              value={value}
-              min={min}
-              max={max !== null && max !== undefined ? max : undefined}
+              inputMode="numeric"
+              className="kod-input w-17 text-center font-bold text-base py-1.5 px-2 tabular-nums"
+              value={isEditing ? draft : String(value ?? safeMin)}
+              min={safeMin}
+              max={safeMax !== null ? safeMax : undefined}
+              onFocus={handleFocus}
               onChange={handleChange}
+              onBlur={handleBlur}
+              onKeyDown={handleKeyDown}
               aria-label={title}
             />
             <button
@@ -80,6 +168,7 @@ const Counter = ({ id, title, value, min, max, onChange, readOnly, quickStep = n
                 className="kod-btn kod-btn-secondary h-6 px-2.5 py-0 text-xs"
                 onClick={() => handleQuickDelta(-quickStep)}
                 title={`Diminuir ${quickStep}`}
+                aria-label={`Diminuir ${title} em ${quickStep}`}
               >
                 -{quickStep}
               </button>
@@ -88,6 +177,7 @@ const Counter = ({ id, title, value, min, max, onChange, readOnly, quickStep = n
                 className="kod-btn kod-btn-secondary h-6 px-2.5 py-0 text-xs"
                 onClick={() => handleQuickDelta(quickStep)}
                 title={`Aumentar ${quickStep}`}
+                aria-label={`Aumentar ${title} em ${quickStep}`}
               >
                 +{quickStep}
               </button>

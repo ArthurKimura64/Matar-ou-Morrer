@@ -14,7 +14,7 @@ export const AdditionalCountersConfig = {};
 /**
  * Gera os contadores especiais iniciais para o personagem escolhido.
  */
-export const getCharacterAdditionalCounters = (characterName, characterData) => {
+export const getCharacterAdditionalCounters = (_characterName, characterData) => {
   const counters = {};
 
   const actor = characterData?.actor;
@@ -28,7 +28,7 @@ export const getCharacterAdditionalCounters = (characterName, characterData) => 
 
   actor.SpecialCharacteristics.forEach((specialId) => {
     const spec = gameData.SpecialDefinitions.find((s) => s.ID === specialId);
-    if (!spec || spec.Type !== 'counter') return;
+    if (spec?.Type !== 'counter') return;
 
     if (counters[specialId]) return;
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { adminService, formatAdminDate, toDatetimeLocalValue } from '../../services/adminService';
 import BaseModal from '../../components/BaseModal';
 
@@ -267,7 +267,7 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                       <td className="py-2.5 px-2">{m.room_name || '—'}</td>
                       <td className="py-2.5 px-2 font-bold text-kod-success">{m.winner_player_name || '—'}</td>
                       <td className="py-2.5 px-2">{m.total_players || 0}</td>
-                      <td className="py-2.5 px-2 min-w-[240px]">
+                      <td className="py-2.5 px-2 min-w-60">
                         <small className="text-xs text-kod-main">
                           {m.participants?.length ? (
                             m.participants
@@ -349,8 +349,11 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
           <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 pb-3 border-b border-kod-border">
               <div className="md:col-span-5">
-                <label className="block text-xs text-kod-main mb-1">Nome da Sala</label>
+                <label htmlFor="admin-match-room-name" className="block text-xs text-kod-main mb-1">
+                  Nome da Sala
+                </label>
                 <input
+                  id="admin-match-room-name"
                   type="text"
                   className="kod-input py-1.5 text-sm"
                   value={fullMatch.room_name}
@@ -358,8 +361,11 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                 />
               </div>
               <div className="md:col-span-3">
-                <label className="block text-xs text-kod-main mb-1">Total de Jogadores</label>
+                <label htmlFor="admin-match-total-players" className="block text-xs text-kod-main mb-1">
+                  Total de Jogadores
+                </label>
                 <input
+                  id="admin-match-total-players"
                   type="number"
                   className="kod-input py-1.5 text-sm"
                   min={1}
@@ -369,8 +375,11 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                 />
               </div>
               <div className="md:col-span-4">
-                <label className="block text-xs text-kod-main mb-1">Concluída em</label>
+                <label htmlFor="admin-match-ended-at" className="block text-xs text-kod-main mb-1">
+                  Concluída em
+                </label>
                 <input
+                  id="admin-match-ended-at"
                   type="datetime-local"
                   className="kod-input py-1.5 text-sm"
                   value={fullMatch.ended_at}
@@ -401,15 +410,15 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
                   <tr className="bg-kod-card-inner text-kod-accent border-b border-kod-border">
-                    <th className="py-2 px-2 min-w-[170px]">Conta</th>
-                    <th className="py-2 px-2 min-w-[130px]">Nome na Sala</th>
-                    <th className="py-2 px-2 min-w-[140px]">Personagem</th>
-                    <th className="py-2 px-1 w-[70px]">Kills</th>
-                    <th className="py-2 px-1 w-[80px]">Sobr.</th>
-                    <th className="py-2 px-1 w-[75px]">Elim.</th>
-                    <th className="py-2 px-2 min-w-[120px]">Morto por</th>
-                    <th className="py-2 px-1 w-[50px] text-center">🏆</th>
-                    <th className="py-2 px-1 w-[40px]" />
+                    <th className="py-2 px-2 min-w-42.5">Conta</th>
+                    <th className="py-2 px-2 min-w-32.5">Nome na Sala</th>
+                    <th className="py-2 px-2 min-w-35">Personagem</th>
+                    <th className="py-2 px-1 w-17.5">Kills</th>
+                    <th className="py-2 px-1 w-20">Sobr.</th>
+                    <th className="py-2 px-1 w-18.75">Elim.</th>
+                    <th className="py-2 px-2 min-w-30">Morto por</th>
+                    <th className="py-2 px-1 w-12.5 text-center">🏆</th>
+                    <th className="py-2 px-1 w-10" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-kod-border">
@@ -417,6 +426,7 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                     <tr key={p._key}>
                       <td className="py-1.5 px-1">
                         <select
+                          aria-label={`Conta vinculada do participante ${idx + 1}`}
                           className="kod-input py-1 px-2 text-xs"
                           value={p.user_id}
                           onChange={(e) => updateParticipantField(idx, 'user_id', e.target.value)}
@@ -432,6 +442,7 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                       <td className="py-1.5 px-1">
                         <input
                           type="text"
+                          aria-label={`Nome do participante ${idx + 1}`}
                           className="kod-input py-1 px-2 text-xs"
                           value={p.player_name}
                           onChange={(e) => updateParticipantField(idx, 'player_name', e.target.value)}
@@ -439,6 +450,7 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                       </td>
                       <td className="py-1.5 px-1">
                         <select
+                          aria-label={`Personagem do participante ${idx + 1}`}
                           className="kod-input py-1 px-2 text-xs"
                           value={p.character_name}
                           onChange={(e) => updateParticipantField(idx, 'character_name', e.target.value)}
@@ -457,6 +469,7 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                       <td className="py-1.5 px-1">
                         <input
                           type="number"
+                          aria-label={`Eliminações do participante ${idx + 1}`}
                           className="kod-input py-1 px-2 text-xs"
                           min={0}
                           value={p.eliminations_made}
@@ -466,6 +479,7 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                       <td className="py-1.5 px-1">
                         <input
                           type="number"
+                          aria-label={`Pontos de sobrevivência do participante ${idx + 1}`}
                           className="kod-input py-1 px-2 text-xs"
                           min={0}
                           value={p.survival_points}
@@ -475,23 +489,28 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                       <td className="py-1.5 px-1">
                         <input
                           type="number"
+                          aria-label={`Ordem de eliminação do participante ${idx + 1}`}
                           className="kod-input py-1 px-2 text-xs"
                           min={1}
-                          value={p.elimination_order}
+                          disabled={p.is_winner}
+                          value={p.is_winner ? '' : p.elimination_order}
                           onChange={(e) => updateParticipantField(idx, 'elimination_order', e.target.value)}
                         />
                       </td>
                       <td className="py-1.5 px-1">
                         <input
                           type="text"
+                          aria-label={`Quem eliminou o participante ${idx + 1}`}
                           className="kod-input py-1 px-2 text-xs"
-                          value={p.killed_by_player_name}
+                          disabled={p.is_winner}
+                          value={p.is_winner ? '' : p.killed_by_player_name}
                           onChange={(e) => updateParticipantField(idx, 'killed_by_player_name', e.target.value)}
                         />
                       </td>
                       <td className="py-1.5 px-1 text-center">
                         <input
                           type="checkbox"
+                          aria-label={`Marcar participante ${idx + 1} como vencedor`}
                           className="w-4 h-4 accent-kod-success cursor-pointer"
                           checked={p.is_winner}
                           onChange={(e) => updateParticipantField(idx, 'is_winner', e.target.checked)}
@@ -502,6 +521,7 @@ const AdminMatchesTab = ({ showToast, requestConfirm, characterNames = [] }) => 
                           type="button"
                           className="kod-btn kod-btn-outline border-kod-danger text-kod-danger py-0.5 px-2 text-xs"
                           title="Remover participante"
+                          aria-label={`Remover participante ${p.player_name || idx + 1}`}
                           onClick={() =>
                             setFullMatch((m) => ({
                               ...m,

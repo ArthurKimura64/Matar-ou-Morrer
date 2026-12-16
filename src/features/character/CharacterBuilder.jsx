@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Utils } from '../../utils/cardFormatter';
 import { sanitizeHtml } from '../../utils/sanitize';
 import { getCategoryStyle } from '../../utils/categoryStyles';
@@ -42,7 +42,6 @@ const CharacterBuilder = ({
   localization,
   onCharacterCreate,
   onBack,
-  matchStatus,
   canConfirmCharacter = true,
   initialSelections = null,
   onDraftChange = null
@@ -237,10 +236,16 @@ const CharacterBuilder = ({
       });
 
       const availableIds = config.data.filter((id) => !usedIds.has(id));
-      const shuffledIds = [...availableIds].sort(() => Math.random() - 0.5);
+      const shuffledIds = [...availableIds];
+      for (let i = shuffledIds.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffledIds[i], shuffledIds[j]] = [shuffledIds[j], shuffledIds[i]];
+      }
       const chosenIds = shuffledIds.slice(0, config.number);
 
-      chosenIds.forEach((id) => usedIds.add(id));
+      chosenIds.forEach((id) => {
+        usedIds.add(id);
+      });
       randomSelections[type] = chosenIds.map((id) => defMap.get(id) || { ID: id });
     });
 
@@ -284,7 +289,9 @@ const CharacterBuilder = ({
           .filter((id) => config.data.includes(id) && !usedIds.has(id))
           .slice(0, config.number);
 
-        validIds.forEach((id) => usedIds.add(id));
+        validIds.forEach((id) => {
+          usedIds.add(id);
+        });
         loadedSelections[type] = validIds.map((id) => defMap.get(id) || { ID: id });
       });
 

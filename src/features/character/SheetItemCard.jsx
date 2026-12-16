@@ -1,12 +1,12 @@
-import React, { useMemo } from 'react';
-import { Utils } from '../../utils/cardFormatter';
-import { sanitizeHtml } from '../../utils/sanitize';
-import { getCategoryStyle } from '../../utils/categoryStyles';
-import { VlastConversionBadge, VlastConversionButton } from './VlastPowerConverter';
+import { useMemo } from 'react';
 import { evaluateAbilityUsage } from '../../rules';
+import { Utils } from '../../utils/cardFormatter';
+import { getCategoryStyle } from '../../utils/categoryStyles';
+import { sanitizeHtml } from '../../utils/sanitize';
 import { AbilityUseButton } from './AbilityUseButton';
+import { VlastConversionBadge, VlastConversionButton } from './VlastPowerConverter';
 
-const TITLE_TIMING_REGEX = /[\(\[]\s*([PAD](?:\s*(?:\/|\,|\||ou|e)\s*[PAD])*)\s*[\)\]]/;
+const TITLE_TIMING_REGEX = /[([]\s*([PAD](?:\s*(?:\/|,|\||ou|e)\s*[PAD])*)\s*[)\]]/g;
 
 const SheetItemCard = ({
   item,
@@ -20,40 +20,56 @@ const SheetItemCard = ({
   isExposed = false,
   isConverted = false,
   isVlast = false,
+  isCopycatCopied = false,
+  customTitle = null,
+  customDescription = null,
   timingContext = null,
   slotClassName = 'kod-sheet-card-slot',
   onToggleExposure,
   onUnlockItem,
   onUseItem,
   onToggleConvertPower,
-  onQuickAttack = null
+  onQuickAttack = null,
+  extraActions = null
 }) => {
   const isPassiveSpecial = section.type === 'passiveSpecial';
   const isSpecial = section.type === 'special';
   const isAttackOrWeapon = section.type === 'attack' || section.type === 'weapon';
-  const isLocked = (isPassiveSpecial || isSpecial) && !isUnlocked;
+  // Cartas especiais ativas copiadas via Copycat ficam disponíveis imediatamente; passivas especiais exigem desbloqueio
+  const isLocked = isCopycatCopied ? isPassiveSpecial && !isUnlocked : (isPassiveSpecial || isSpecial) && !isUnlocked;
   const catStyle = getCategoryStyle(section.color);
 
   const title =
-    ['device', 'power', 'special'].includes(section.type) || isConverted
+    customTitle ??
+    (['device', 'power', 'special'].includes(section.type) || isConverted
       ? Utils.createTriggerName(item.ID, item, localization)
-      : localization[item.ID] || item.ID;
+      : localization[item.ID] || item.ID);
 
-  const desc = isAttackOrWeapon
-    ? Utils.modeSystem.hasModes(actor) && item.modes
-      ? Utils.createDualModeDescription(item, localization, actor)
-      : Utils.createAttackDescription(item, localization, currentMode)
-    : Utils.modeSystem.hasModes(actor) && ['power', 'passive', 'special', 'passiveSpecial'].includes(section.type)
-    ? Utils.createModeRestrictedDescription(item, localization, actor)
-    : localization[item.Description] || item.Description || '';
+  const desc =
+    customDescription ??
+    (isAttackOrWeapon
+      ? Utils.modeSystem.hasModes(actor) && item.modes
+        ? Utils.createDualModeDescription(item, localization, actor)
+        : Utils.createAttackDescription(item, localization, currentMode)
+      : Utils.modeSystem.hasModes(actor) && ['power', 'passive', 'special', 'passiveSpecial'].includes(section.type)
+      ? Utils.createModeRestrictedDescription(item, localization, actor)
+      : localization[item.Description] || item.Description || '');
 
   const itemForTiming = useMemo(() => {
     if (!item || isConverted || isAttackOrWeapon) return item;
-    if (item.Timing || item.timing || item.Trigger || item.trigger || item.Triggers || item.triggers) {
+    if (
+      (Array.isArray(item.TriggerType) && item.TriggerType.length > 0) ||
+      item.Timing ||
+      item.timing ||
+      item.Trigger ||
+      item.trigger ||
+      item.Triggers ||
+      item.triggers
+    ) {
       return item;
     }
-    const match = String(title || '').match(TITLE_TIMING_REGEX);
-    return match ? { ...item, Timing: match[1] } : item;
+    const matches = Array.from(String(title || '').matchAll(TITLE_TIMING_REGEX), (m) => m[1]);
+    return matches.length > 0 ? { ...item, Timing: matches.join('/') } : item;
   }, [item, title, isConverted, isAttackOrWeapon]);
 
   const usageEval = useMemo(
@@ -77,28 +93,30 @@ const SheetItemCard = ({
     <article
       className={`kod-card ${slotClassName} relative flex flex-col overflow-hidden transition-all ${
         isDimmedLocked
-          ? 'border border-kod-border opacity-50 grayscale-[70%] bg-kod-input'
+          ? 'border border-kod-border opacity-50 grayscale-70 bg-kod-input'
           : isDimmedUsed
-          ? 'border border-dashed border-kod-border opacity-65 grayscale-[45%] bg-kod-input shadow-none'
+          ? 'border border-dashed border-kod-border opacity-65 grayscale-45 bg-kod-input shadow-none'
           : `border-2 ${catStyle.border} ${isExposed ? 'kod-card-exposed' : ''}`
       }`}
       style={{ '--card-color-rgb': catStyle.rgb }}
     >
-      <button
-        type="button"
-        className={`kod-btn absolute top-1.5 right-1.5 z-10 w-6 h-6 p-0 text-xs ${
-          isExposed ? 'kod-btn-success' : 'kod-btn-secondary'
-        }`}
-        onClick={() => onToggleExposure(item.ID)}
-        title={
-          isExposed
-            ? localization['UI.CharacterSheet.HideFromTable'] || 'Ocultar da mesa'
-            : localization['UI.CharacterSheet.ExposeOnTable'] || 'Expor na mesa'
-        }
-        aria-label={isExposed ? 'Ocultar carta da mesa' : 'Expor carta na mesa'}
-      >
-        👁️
-      </button>
+      {typeof onToggleExposure === 'function' && (
+        <button
+          type="button"
+          className={`kod-btn absolute top-1.5 right-1.5 z-10 w-6 h-6 p-0 text-xs ${
+            isExposed ? 'kod-btn-success' : 'kod-btn-secondary'
+          }`}
+          onClick={() => onToggleExposure(item.ID)}
+          title={
+            isExposed
+              ? localization['UI.CharacterSheet.HideFromTable'] || 'Ocultar da mesa'
+              : localization['UI.CharacterSheet.ExposeOnTable'] || 'Expor na mesa'
+          }
+          aria-label={isExposed ? 'Ocultar carta da mesa' : 'Expor carta na mesa'}
+        >
+          👁️
+        </button>
+      )}
 
       <div className="kod-sheet-card-body flex-1 flex flex-col justify-between pt-7">
         <div>
@@ -113,7 +131,7 @@ const SheetItemCard = ({
           <VlastConversionBadge isConverted={isConverted} localization={localization} />
 
           <div
-            className="text-kod-main mb-3 break-words"
+            className="text-kod-main mb-3 wrap-break-word"
             dangerouslySetInnerHTML={{ __html: sanitizeHtml(desc) }}
           />
         </div>
@@ -130,7 +148,7 @@ const SheetItemCard = ({
             </button>
           )}
 
-          {isLocked && !isBlocked && (
+          {isLocked && !isBlocked && typeof onUnlockItem === 'function' && (
             <button
               type="button"
               className={`kod-btn kod-btn-sm ${catStyle.btnOutline}`}
@@ -149,7 +167,8 @@ const SheetItemCard = ({
           {section.useButton &&
             !isBlocked &&
             !isPassiveSpecial &&
-            (!isSpecial || isUnlocked) &&
+            (!isSpecial || isUnlocked || isCopycatCopied) &&
+            typeof onUseItem === 'function' &&
             (isUsed ? (
               <button
                 type="button"
@@ -178,6 +197,8 @@ const SheetItemCard = ({
             onToggleConvert={onToggleConvertPower}
             localization={localization}
           />
+
+          {extraActions}
         </div>
       </div>
     </article>

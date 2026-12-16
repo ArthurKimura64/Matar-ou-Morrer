@@ -1,4 +1,4 @@
-import { rollDice } from '../rules/diceRoller';
+import { rollDice } from '../rules/diceRoller.js';
 
 /**
  * ============================================================================
@@ -8,7 +8,7 @@ import { rollDice } from '../rules/diceRoller';
 
 export function parseDefenseDices(rawValue, fallback = 0) {
   if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
-    return Math.max(0, rawValue);
+    return Math.max(0, Math.floor(rawValue));
   }
   const parsed = parseInt(rawValue, 10);
   return Number.isNaN(parsed) ? fallback : Math.max(0, parsed);
@@ -28,7 +28,7 @@ export function parseAttackDices(rawValue, fallback = 0) {
  * Gera um array com resultados aleatórios de d6 (crypto.getRandomValues) ordenados do maior para o menor.
  */
 export function rollSixSidedDice(count) {
-  const safeCount = Math.max(0, parseInt(count, 10) || 0);
+  const safeCount = Math.max(0, Math.min(30, parseInt(count, 10) || 0));
   if (safeCount === 0) return [];
   const rolls = [];
   let remaining = safeCount;
@@ -47,7 +47,7 @@ export function getWeaponForMode(weapon, combatMode = 'mode1') {
 }
 
 export function applyModeToWeapon(weapon, targetMode = 'mode1') {
-  if (!weapon || !weapon.modes || !weapon.modes[targetMode]) return weapon;
+  if (!weapon?.modes?.[targetMode]) return weapon;
   const modeData = weapon.modes[targetMode];
   return {
     ...weapon,
@@ -64,7 +64,7 @@ export function applyModeToWeapon(weapon, targetMode = 'mode1') {
 export function calculateCombatRounds(attackerLoadTime, defenderLoadTime) {
   const atkTime = parseInt(attackerLoadTime, 10) || 0;
   const defTime = parseInt(defenderLoadTime, 10) || 0;
-  const timeDiff = atkTime - defTime;
+  const timeDiff = Math.max(-20, Math.min(20, atkTime - defTime));
 
   const rounds = [{ round: 1, who_acts: 'attacker', action_type: 'attack' }];
 

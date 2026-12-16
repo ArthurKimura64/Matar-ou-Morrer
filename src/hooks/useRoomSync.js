@@ -457,8 +457,16 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
     let isMounted = true;
     let channel = null;
     let reconnectTimer = null;
+    let fallbackLoadTimer = null;
+    let hasSubscribedOnce = false;
+    let hasLoadedInitial = false;
+    let setupSeq = 0;
 
-    loadRoomData();
+    const triggerInitialLoadIfNeeded = () => {
+      if (!isMounted || hasLoadedInitial) return;
+      hasLoadedInitial = true;
+      loadRoomData();
+    };
 
     const scheduleReconnect = () => {
       if (!isMounted) return;
@@ -468,18 +476,50 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
       }, 2500);
     };
 
-    const setupChannel = () => {
+    const setupChannel = async () => {
       if (!isMounted) return;
+      const seq = ++setupSeq;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       isChannelSubscribedRef.current = false;
+
       if (channel) {
-        supabase.removeChannel(channel);
+        const prevChannel = channel;
         channel = null;
+        roomChannelRef.current = null;
+        try {
+          await supabase.removeChannel(prevChannel);
+        } catch {
+          /* ignora erro ao remover canal anterior */
+        }
       }
 
-      channel = supabase
-        .channel(`kod_room_${roomId}`, { config: { broadcast: { self: false } } })
+      // Aguarda remoção de qualquer canal anterior em estado 'leaving' no mesmo tópico (ex.: remount rápido / StrictMode)
+      const topicName = `realtime:kod_room_${roomId}`;
+      const staleChannels = (supabase.getChannels?.() || []).filter((c) => c?.topic === topicName);
+      for (const stale of staleChannels) {
+        try {
+          await supabase.removeChannel(stale);
+        } catch {
+          /* ignora erro ao limpar canal residual */
+        }
+      }
+
+      if (!isMounted || seq !== setupSeq) return;
+
+      const currentChannel = supabase.channel(`kod_room_${roomId}`, {
+        config: { broadcast: { self: false } }
+      });
+      channel = currentChannel;
+      roomChannelRef.current = currentChannel;
+
+      const isCurrentChannel = () => isMounted && roomChannelRef.current === currentChannel;
+
+      currentChannel
         .on('broadcast', { event: 'room_sync' }, ({ payload }) => {
-          if (!isMounted || isSyncPausedRef.current || !payload) return;
+          if (!isCurrentChannel() || isSyncPausedRef.current || !payload) return;
 
           if (payload.senderId && payload.sessionId && typeof payload.seq === 'number') {
             const last = remoteSeqRef.current[payload.senderId];
@@ -520,19 +560,19 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
           }
         })
         .on('broadcast', { event: 'combat_sync' }, ({ payload }) => {
-          if (!isMounted) return;
+          if (!isCurrentChannel()) return;
           combatListenersRef.current.forEach((fn) => {
             fn({ type: 'broadcast', payload });
           });
         })
         .on('broadcast', { event: 'map_sync' }, ({ payload }) => {
-          if (!isMounted || !payload) return;
+          if (!isCurrentChannel() || !payload) return;
           mapListenersRef.current.forEach((fn) => {
             fn(payload);
           });
         })
         .on('broadcast', { event: 'room_activity' }, ({ payload }) => {
-          if (!isMounted || !payload?.entry) return;
+          if (!isCurrentChannel() || !payload?.entry) return;
           if (payload.senderId && payload.senderId === currentPlayerId) return;
           activityListenersRef.current.forEach((fn) => {
             fn(payload.entry);
@@ -542,7 +582,7 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
           'postgres_changes',
           { event: '*', schema: 'public', table: 'players', filter: `room_id=eq.${roomId}` },
           (payload) => {
-            if (!isMounted || isSyncPausedRef.current) return;
+            if (!isCurrentChannel() || isSyncPausedRef.current) return;
 
             if (payload.eventType === 'INSERT' && payload.new) {
               if (payload.new.is_connected !== false || payload.new.in_match === true) {
@@ -593,7 +633,7 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
           'postgres_changes',
           { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `id=eq.${roomId}` },
           (payload) => {
-            if (!isMounted || !payload.new) return;
+            if (!isCurrentChannel() || !payload.new) return;
 
             const prevMatchStatus = matchStatusRef.current;
             const nextMatchStatus = payload.new.match_status || null;
@@ -617,22 +657,33 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
           'postgres_changes',
           { event: '*', schema: 'public', table: 'combat_notifications', filter: `room_id=eq.${roomId}` },
           (payload) => {
-            if (!isMounted) return;
+            if (!isCurrentChannel()) return;
             combatListenersRef.current.forEach((fn) => {
               fn({ type: 'postgres_changes', payload });
             });
           }
         )
         .subscribe((status) => {
-          if (!isMounted) return;
+          if (!isCurrentChannel()) return;
           if (status === 'SUBSCRIBED') {
-            mapListenersRef.current.forEach((fn) => {
-              fn({ action: 'reconnected' });
-            });
+            // Cancela qualquer reconexão agendada caso o Phoenix tenha recuperado o canal sozinho
+            if (reconnectTimer) {
+              clearTimeout(reconnectTimer);
+              reconnectTimer = null;
+            }
+            const isReconnect = hasSubscribedOnce;
+            hasSubscribedOnce = true;
+
+            if (isReconnect) {
+              mapListenersRef.current.forEach((fn) => {
+                fn({ action: 'reconnected' });
+              });
+            }
+
             isChannelSubscribedRef.current = true;
             if (!hasAnnouncedJoinRef.current && currentPlayerId) {
               hasAnnouncedJoinRef.current = true;
-              channel.send({
+              currentChannel.send({
                 type: 'broadcast',
                 event: 'room_sync',
                 payload: {
@@ -644,7 +695,16 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
                 }
               });
             }
+
+            // Faz o carregamento inicial dentro do SUBSCRIBED (garantindo zero janela de eventos perdidos)
+            // ou recarrega caso seja uma reconexão / caso o fallback já tenha disparado antes do canal abrir.
+            if (fallbackLoadTimer) {
+              clearTimeout(fallbackLoadTimer);
+              fallbackLoadTimer = null;
+            }
+            hasLoadedInitial = true;
             loadRoomData();
+
             combatListenersRef.current.forEach((fn) => {
               fn({ type: 'status', status });
             });
@@ -656,12 +716,11 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
             scheduleReconnect();
           }
         });
-
-      roomChannelRef.current = channel;
     };
 
     reconnectChannelRef.current = setupChannel;
-    const initTimer = setTimeout(setupChannel, 80);
+    setupChannel();
+    fallbackLoadTimer = setTimeout(triggerInitialLoadIfNeeded, 900);
 
     const pollTimer = setInterval(() => {
       if (!isMounted || document.visibilityState !== 'visible' || isSyncPausedRef.current) return;
@@ -676,7 +735,7 @@ export const useRoomSync = ({ room, currentPlayer, onLeaveRoom, showToast, local
       isMounted = false;
       isChannelSubscribedRef.current = false;
       reconnectChannelRef.current = null;
-      clearTimeout(initTimer);
+      clearTimeout(fallbackLoadTimer);
       clearTimeout(reconnectTimer);
       clearInterval(pollTimer);
       if (broadcastThrottleTimerRef.current) {

@@ -1,8 +1,10 @@
-import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { useRoomContext } from '../../context/RoomContext';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import ConfirmModal from '../../components/ConfirmModal';
+import { useRoomLive, useRoomStatic } from '../../context/RoomContext';
 import { useCombatSync } from '../../hooks/useCombatSync';
 import { useToast } from '../../hooks/useToast';
 import { deriveCombatTimingSnapshot } from '../../rules/abilityTiming';
+import { playCombatAlert } from '../../utils/soundAlerts';
 import SidebarDrawerShell from '../room/SidebarDrawerShell';
 import CombatModals from './CombatModals';
 import CombatResultsView from './CombatResultsView';
@@ -29,12 +31,13 @@ const CombatPanel = ({
   onConsumePreselectedAttack,
   onCombatStateChange
 }) => {
-  const ctx = useRoomContext();
-  const players = playersProp ?? ctx?.players ?? [];
-  const roomId = roomIdProp ?? ctx?.roomId;
-  const roomRealtime = roomRealtimeProp ?? ctx?.roomRealtime;
-  const localization = localizationProp ?? ctx?.localization ?? {};
-  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (ctx?.matchStatus ?? null);
+  const staticCtx = useRoomStatic();
+  const liveCtx = useRoomLive();
+  const players = playersProp ?? liveCtx?.players ?? [];
+  const roomId = roomIdProp ?? staticCtx?.roomId;
+  const roomRealtime = roomRealtimeProp ?? staticCtx?.roomRealtime;
+  const localization = localizationProp ?? staticCtx?.localization ?? {};
+  const matchStatus = matchStatusProp !== undefined ? matchStatusProp : (liveCtx?.matchStatus ?? null);
 
   const handleCombatModeChange = useCallback(
     (mode) => {
@@ -55,6 +58,8 @@ const CombatPanel = ({
   const [showOpportunityAttack, setShowOpportunityAttack] = useState(false);
   const [opportunityWeapon, setOpportunityWeapon] = useState(null);
   const [opportunityTarget, setOpportunityTarget] = useState(null);
+  const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [endingCombat, setEndingCombat] = useState(false);
 
   const { showToast } = useToast();
 
@@ -116,6 +121,22 @@ const CombatPanel = ({
   });
 
   const lastCombatSigRef = useRef(null);
+  const lastAlertedCombatIdRef = useRef(null);
+  useEffect(() => {
+    const alertKey = combat?.combat_group_id || combat?.id || null;
+    if (!alertKey) {
+      lastAlertedCombatIdRef.current = null;
+      return;
+    }
+    const isDefenderTarget =
+      combat.defender_id === currentPlayer?.id ||
+      combatGroup.some((gc) => gc.defender_id === currentPlayer?.id && gc.status !== 'cancelled');
+    if (isDefenderTarget && alertKey !== lastAlertedCombatIdRef.current) {
+      lastAlertedCombatIdRef.current = alertKey;
+      playCombatAlert();
+    }
+  }, [combat?.id, combat?.combat_group_id, combat?.defender_id, combatGroup, currentPlayer?.id]);
+
   useEffect(() => {
     if (typeof onCombatStateChange !== 'function') return;
     const snapshot = deriveCombatTimingSnapshot({
@@ -150,6 +171,28 @@ const CombatPanel = ({
   }, [preselectedAttack, combat, availableAttacks, setSelectedAttack, onConsumePreselectedAttack, showToast, localization]);
 
   const hasActiveCombat = Boolean(combat && (combat.status === 'pending' || combat.status === 'in_progress'));
+
+  useEffect(() => {
+    if (!combat && showEndConfirm) {
+      setShowEndConfirm(false);
+    }
+  }, [combat, showEndConfirm]);
+
+  const requestEndActiveCombat = useCallback(() => {
+    setShowEndConfirm(true);
+  }, []);
+
+  const confirmEndActiveCombat = useCallback(async () => {
+    setEndingCombat(true);
+    try {
+      const ok = await handleEndCombat();
+      if (ok) {
+        setShowEndConfirm(false);
+      }
+    } finally {
+      setEndingCombat(false);
+    }
+  }, [handleEndCombat]);
 
   const activeGroup = combatGroup.filter((gc) => gc.status !== 'cancelled');
   const effectivePhase = !combat
@@ -227,7 +270,7 @@ const CombatPanel = ({
             onConfirmDefenseWeapon={handleConfirmDefenseWeapon}
             swapTargets={swapTargets}
             onSwapDefender={handleSwapDefender}
-            onEndCombat={handleEndCombat}
+            onEndCombat={requestEndActiveCombat}
             localization={localization}
             rolling={rolling}
             diceAnimation={diceAnimation}
@@ -267,7 +310,7 @@ const CombatPanel = ({
             onSwapDefender={handleSwapDefender}
             availableAttacks={availableAttacks}
             onOpenOpportunityModal={() => setShowOpportunityAttack(true)}
-            onEndCombat={handleEndCombat}
+            onEndCombat={requestEndActiveCombat}
             localization={localization}
           />
         ) : (
@@ -332,6 +375,27 @@ const CombatPanel = ({
           localization={localization}
         />
       )}
+
+      <ConfirmModal
+        show={showEndConfirm}
+        title={localization?.['UI.Combat.EndConfirmTitle'] || '🚫 Encerrar Combate?'}
+        message={
+          localization?.['UI.Combat.EndConfirmMessage'] ||
+          'Isso encerrará o combate em andamento para todos os jogadores na sala. Deseja continuar?'
+        }
+        confirmLabel={
+          endingCombat
+            ? localization?.['UI.Loading.Processing'] || 'Encerrando...'
+            : localization?.['UI.Combat.EndCombat'] || 'Encerrar Combate'
+        }
+        cancelLabel={localization?.['UI.Common.Cancel'] || 'Cancelar'}
+        confirmVariant="danger"
+        loading={endingCombat}
+        onConfirm={confirmEndActiveCombat}
+        onCancel={() => {
+          if (!endingCombat) setShowEndConfirm(false);
+        }}
+      />
     </>
   );
 };

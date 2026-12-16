@@ -1,6 +1,8 @@
 const { verifyAdmin, getServiceClient } = require('./_middleware');
 
 module.exports = async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não permitido' });
   }
@@ -34,12 +36,14 @@ module.exports = async function handler(req, res) {
 
     // Não permitir alterar senha de outro admin
     if (userId !== auth.user.id) {
-      const { data: isTargetAdmin } = await serviceClient
+      const { data: isTargetAdmin, error: targetAdminErr } = await serviceClient
         .from('admin_users')
         .select('user_id')
         .eq('user_id', userId)
         .eq('is_active', true)
-        .single();
+        .maybeSingle();
+
+      if (targetAdminErr) throw targetAdminErr;
 
       if (isTargetAdmin) {
         return res.status(403).json({ error: 'Não é possível alterar a senha de outro administrador' });
@@ -50,25 +54,28 @@ module.exports = async function handler(req, res) {
       password: newPassword
     });
 
-    if (error) throw error;
+    if (error) {
+      return res.status(400).json({ error: error.message || 'Falha ao atualizar senha no Auth' });
+    }
 
     const { data: targetProfile } = await serviceClient
       .from('user_profiles')
       .select('display_name')
       .eq('id', userId)
-      .single();
+      .maybeSingle();
 
     // Registrar alteração de senha no log de auditoria
-    await serviceClient
-      .from('admin_audit_log')
-      .insert({
-        admin_user_id: auth.user.id,
-        action: 'change_password',
-        target_user_id: userId,
-        details: {
-          display_name: targetProfile?.display_name || null
-        }
-      });
+    const { error: auditErr } = await serviceClient.from('admin_audit_log').insert({
+      admin_user_id: auth.user.id,
+      action: 'change_password',
+      target_user_id: userId,
+      details: {
+        display_name: targetProfile?.display_name || null
+      }
+    });
+    if (auditErr) {
+      console.warn('Falha ao registrar change_password em admin_audit_log:', auditErr.message);
+    }
 
     return res.status(200).json({ success: true, message: 'Senha alterada com sucesso' });
   } catch (err) {

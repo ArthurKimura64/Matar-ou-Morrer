@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import authService from '../../services/authService';
 import { isTestEnvironment } from './testEnv';
 import { buildTestSuites } from './testSuites';
@@ -18,8 +18,19 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
   const [results, setResults] = useState({});
   const [onlyFailures, setOnlyFailures] = useState(false);
   const [copiedReport, setCopiedReport] = useState(false);
+  const isMountedRef = useRef(true);
+  const cancelRunRef = useRef(false);
 
   const testEnvActive = isTestEnvironment();
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    cancelRunRef.current = false;
+    return () => {
+      isMountedRef.current = false;
+      cancelRunRef.current = true;
+    };
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -32,10 +43,20 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
         return;
       }
 
-      const isAdmin = await authService.checkIsAdmin();
-      if (isMounted) {
-        setAuthorized(Boolean(isAdmin));
-        setCheckingAccess(false);
+      try {
+        const isAdmin = await authService.checkIsAdmin();
+        if (isMounted) {
+          setAuthorized(Boolean(isAdmin));
+        }
+      } catch (err) {
+        console.error('Erro ao verificar acesso ao laboratório de testes:', err);
+        if (isMounted) {
+          setAuthorized(false);
+        }
+      } finally {
+        if (isMounted) {
+          setCheckingAccess(false);
+        }
       }
     };
 
@@ -46,11 +67,12 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
   }, [testEnvActive, user?.id]);
 
   const suites = useMemo(
-    () => buildTestSuites({ gameData, localization, currentUser: user }),
-    [gameData, localization, user]
+    () => (authorized ? buildTestSuites({ gameData, localization, currentUser: user }) : []),
+    [authorized, gameData, localization, user]
   );
 
   const runSingleTest = useCallback(async (suiteId, test) => {
+    if (!isMountedRef.current || cancelRunRef.current) return;
     const key = `${suiteId}::${test.id}`;
 
     setResults((prev) => ({
@@ -61,12 +83,14 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
     const start = performance.now();
     try {
       const detail = await test.run();
+      if (!isMountedRef.current) return;
       const durationMs = Math.round(performance.now() - start);
       setResults((prev) => ({
         ...prev,
         [key]: { status: 'passed', detail: detail || 'OK', durationMs }
       }));
     } catch (err) {
+      if (!isMountedRef.current) return;
       const durationMs = Math.round(performance.now() - start);
       const status = err?.isSkip ? 'skipped' : 'failed';
       setResults((prev) => ({
@@ -78,13 +102,21 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
 
   const runSuites = useCallback(
     async (suitesToRun) => {
+      cancelRunRef.current = false;
       setIsRunning(true);
-      for (const suite of suitesToRun) {
-        for (const test of suite.tests) {
-          await runSingleTest(suite.id, test);
+      try {
+        for (const suite of suitesToRun) {
+          if (cancelRunRef.current || !isMountedRef.current) break;
+          for (const test of suite.tests) {
+            if (cancelRunRef.current || !isMountedRef.current) break;
+            await runSingleTest(suite.id, test);
+          }
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setIsRunning(false);
         }
       }
-      setIsRunning(false);
     },
     [runSingleTest]
   );
@@ -92,9 +124,15 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
   const handleRunOne = useCallback(
     async (suiteId, test) => {
       if (isRunning) return;
+      cancelRunRef.current = false;
       setIsRunning(true);
-      await runSingleTest(suiteId, test);
-      setIsRunning(false);
+      try {
+        await runSingleTest(suiteId, test);
+      } finally {
+        if (isMountedRef.current) {
+          setIsRunning(false);
+        }
+      }
     },
     [isRunning, runSingleTest]
   );
@@ -160,8 +198,10 @@ const TestRunnerPage = ({ user, gameData, localization = {}, onBack }) => {
   if (checkingAccess) {
     return (
       <section className="max-w-5xl mx-auto py-16 text-center">
-        <span className="kod-spinner w-7 h-7 text-kod-warning" role="status" aria-hidden="true" />
-        <p className="text-sm text-kod-main mt-3">Verificando permissões de administrador...</p>
+        <div role="status" aria-live="polite">
+          <span className="kod-spinner w-7 h-7 text-kod-warning" aria-hidden="true" />
+          <p className="text-sm text-kod-main mt-3">Verificando permissões de administrador...</p>
+        </div>
       </section>
     );
   }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { statsService } from '../../services/statsService';
 import GlobalStatsTab from './GlobalStatsTab';
 import PlayerStatsView from './PlayerStatsView';
@@ -18,6 +18,7 @@ const StatsPage = ({ user, initialTargetUserId = null, backLabel = '← Voltar a
   const [selectedPlayerData, setSelectedPlayerData] = useState(null);
   const [loadingPlayer, setLoadingPlayer] = useState(false);
   const [playerError, setPlayerError] = useState('');
+  const inspectSeqRef = useRef(0);
 
   const loadGlobalStats = useCallback(async (forceRefresh = false) => {
     setLoadingGlobal(true);
@@ -33,10 +34,12 @@ const StatsPage = ({ user, initialTargetUserId = null, backLabel = '← Voltar a
 
   const handleInspectPlayer = useCallback(async (targetUserId) => {
     if (!targetUserId) return;
+    const seq = ++inspectSeqRef.current;
     setActiveTab('player');
     setLoadingPlayer(true);
     setPlayerError('');
     const res = await statsService.getPlayerPublicStats(targetUserId);
+    if (seq !== inspectSeqRef.current) return;
     if (res.success) {
       setSelectedPlayerData(res.data);
     } else {
@@ -55,6 +58,9 @@ const StatsPage = ({ user, initialTargetUserId = null, backLabel = '← Voltar a
   useEffect(() => {
     if (initialTargetUserId) {
       handleInspectPlayer(initialTargetUserId);
+    } else {
+      setActiveTab('global');
+      setSelectedPlayerData(null);
     }
   }, [initialTargetUserId, handleInspectPlayer]);
 
@@ -139,25 +145,22 @@ const StatsPage = ({ user, initialTargetUserId = null, backLabel = '← Voltar a
       </nav>
 
       {/* ABA 1: GLOBAL */}
-      {activeTab === 'global' && (
-        <>
-          {loadingGlobal ? (
-            <div className="text-center py-12">
-              <span className="kod-spinner w-7 h-7 text-kod-primary" role="status" aria-hidden="true" />
-              <p className="text-kod-muted mt-2 text-xs">Carregando estatísticas da comunidade...</p>
-            </div>
-          ) : globalError ? (
-            <div className="rounded-kod-btn border border-kod-danger/60 bg-kod-danger/15 p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span>{globalError}</span>
-              <button type="button" className="kod-btn kod-btn-sm kod-btn-outline" onClick={() => loadGlobalStats(true)}>
-                Tentar novamente
-              </button>
-            </div>
-          ) : (
-            globalData && <GlobalStatsTab data={globalData} onInspectPlayer={handleInspectPlayer} />
-          )}
-        </>
-      )}
+      {activeTab === 'global' &&
+        (loadingGlobal ? (
+          <div className="text-center py-12" role="status" aria-live="polite">
+            <span className="kod-spinner w-7 h-7 text-kod-primary" aria-hidden="true" />
+            <p className="text-kod-muted mt-2 text-xs">Carregando estatísticas da comunidade...</p>
+          </div>
+        ) : globalError ? (
+          <div className="rounded-kod-btn border border-kod-danger/60 bg-kod-danger/15 p-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span>{globalError}</span>
+            <button type="button" className="kod-btn kod-btn-sm kod-btn-outline" onClick={() => loadGlobalStats(true)}>
+              Tentar novamente
+            </button>
+          </div>
+        ) : (
+          globalData && <GlobalStatsTab data={globalData} onInspectPlayer={handleInspectPlayer} />
+        ))}
 
       {/* ABA 2: BUSCA E PERFIL */}
       {activeTab === 'player' && (
@@ -166,7 +169,8 @@ const StatsPage = ({ user, initialTargetUserId = null, backLabel = '← Voltar a
             <form onSubmit={handleSearchSubmit} className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                className="kod-input flex-1 min-w-[200px]"
+                className="kod-input flex-1 min-w-50"
+                aria-label="Nome do jogador para pesquisar"
                 placeholder="Digite pelo menos 2 letras do nome do jogador..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -183,8 +187,8 @@ const StatsPage = ({ user, initialTargetUserId = null, backLabel = '← Voltar a
           </section>
 
           {loadingPlayer && (
-            <div className="text-center py-12">
-              <span className="kod-spinner w-7 h-7 text-kod-info" role="status" aria-hidden="true" />
+            <div className="text-center py-12" role="status" aria-live="polite">
+              <span className="kod-spinner w-7 h-7 text-kod-info" aria-hidden="true" />
               <p className="text-kod-muted mt-2 text-xs">Carregando estatísticas do jogador...</p>
             </div>
           )}

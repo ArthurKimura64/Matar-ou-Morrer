@@ -21,7 +21,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "vercel-build": "vite build",
-    "lint": "biome lint src api",
+    "lint": "biome lint src api tests",
+    "lint:strict": "biome lint --error-on-warnings src api tests",
+    "lint:errors": "biome lint --diagnostic-level=error src api tests",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs",
     "format": "biome format --write src api",
     "check": "biome check --write src api",
     "dev2": "vite --port 3001 --bypass-lock"

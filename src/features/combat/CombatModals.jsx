@@ -1,4 +1,3 @@
-import React from 'react';
 import BaseModal from '../../components/BaseModal';
 import WeaponSelectorList from './WeaponSelectorList';
 
@@ -87,9 +86,9 @@ const CombatModals = ({
       </div>
 
       <section className="mb-3" aria-label="Escolha do alvo">
-        <label className="block text-xs font-bold text-white mb-2">
+        <span className="block text-xs font-bold text-white mb-2">
           {localization?.['UI.Combat.ChooseTarget'] || '1️⃣ Escolha o Alvo:'}
-        </label>
+        </span>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
@@ -138,9 +137,9 @@ const CombatModals = ({
       </section>
 
       <section aria-label="Escolha da arma">
-        <label className="block text-xs font-bold text-white mb-2">
+        <span className="block text-xs font-bold text-white mb-2">
           {localization?.['UI.Combat.ChooseWeaponLabel'] || '2️⃣ Escolha sua Arma:'}
-        </label>
+        </span>
         <WeaponSelectorList
           weapons={availableAttacks}
           selectedWeapon={opportunityWeapon}

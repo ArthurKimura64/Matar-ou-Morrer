@@ -1,7 +1,8 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRoomLive, useRoomStatic } from '../../context/RoomContext';
+import { canAdvanceTurn, EMPTY_COMBAT_SNAPSHOT, getTurnState } from '../../rules';
 import { RoomService } from '../../services/roomService';
-import { getTurnState, canAdvanceTurn, EMPTY_COMBAT_SNAPSHOT } from '../../rules';
-import { useRoomContext } from '../../context/RoomContext';
+import { playTurnAlert } from '../../utils/soundAlerts';
 
 const TurnTrackerBar = ({
   roomId: roomIdProp,
@@ -14,14 +15,15 @@ const TurnTrackerBar = ({
   onShowToast: onShowToastProp,
   compact = false
 }) => {
-  const ctx = useRoomContext();
-  const roomId = roomIdProp ?? ctx?.roomId;
-  const roomData = roomDataProp ?? ctx?.roomData;
-  const players = playersProp ?? ctx?.players ?? [];
-  const currentPlayerId = currentPlayerIdProp ?? ctx?.currentPlayerId;
-  const isMaster = isMasterProp !== undefined ? isMasterProp : (ctx?.isMaster ?? false);
-  const combatSnapshot = combatSnapshotProp ?? ctx?.combatSnapshot ?? EMPTY_COMBAT_SNAPSHOT;
-  const onShowToast = onShowToastProp ?? ctx?.showToast;
+  const staticCtx = useRoomStatic();
+  const liveCtx = useRoomLive();
+  const roomId = roomIdProp ?? staticCtx?.roomId;
+  const roomData = roomDataProp ?? liveCtx?.roomData;
+  const players = playersProp ?? liveCtx?.players ?? [];
+  const currentPlayerId = currentPlayerIdProp ?? staticCtx?.currentPlayerId;
+  const isMaster = isMasterProp !== undefined ? isMasterProp : (liveCtx?.isMaster ?? false);
+  const combatSnapshot = combatSnapshotProp ?? liveCtx?.combatSnapshot ?? EMPTY_COMBAT_SNAPSHOT;
+  const onShowToast = onShowToastProp ?? staticCtx?.showToast;
 
   const [busyAction, setBusyAction] = useState(null);
   // No mobile começa recolhida para economizar espaço vertical
@@ -37,17 +39,43 @@ const TurnTrackerBar = ({
   const hasActiveCombat = Boolean(combatSnapshot?.hasActiveCombat);
 
   const allowNext = useMemo(
-    () => canAdvanceTurn({ roomData, currentPlayerId, isMaster, hasActiveCombat }),
-    [roomData, currentPlayerId, isMaster, hasActiveCombat]
+    () => canAdvanceTurn({ roomData, currentPlayerId, isMaster }),
+    [roomData, currentPlayerId, isMaster]
   );
 
   const prevTurnPlayerIdRef = useRef(turnState.currentTurnPlayerId);
+  const prevMatchActiveRef = useRef(turnState.isMatchActive);
+  const pendingLiveTurn1Ref = useRef(false);
   useEffect(() => {
     const prevId = prevTurnPlayerIdRef.current;
+    const wasActive = prevMatchActiveRef.current;
     const currId = turnState.currentTurnPlayerId;
     prevTurnPlayerIdRef.current = currId;
+    prevMatchActiveRef.current = turnState.isMatchActive;
 
-    if (turnState.isMatchActive && currId && prevId && currId !== prevId && currId === currentPlayerId) {
+    if (!turnState.isMatchActive) {
+      pendingLiveTurn1Ref.current = false;
+      return;
+    }
+
+    // MatchBar aplica patch otimista de match_status antes de chegar o 1º current_turn_player_id
+    if (!wasActive && !currId) {
+      pendingLiveTurn1Ref.current = true;
+      return;
+    }
+
+    const isFreshLiveStart = !wasActive || pendingLiveTurn1Ref.current;
+    if (currId) {
+      pendingLiveTurn1Ref.current = false;
+    }
+
+    const turnedToMe =
+      Boolean(currId) &&
+      currId === currentPlayerId &&
+      ((Boolean(prevId) && currId !== prevId) || isFreshLiveStart);
+
+    if (turnedToMe) {
+      playTurnAlert();
       onShowToast?.('🎯 É o seu turno!', 'success');
     }
   }, [turnState.isMatchActive, turnState.currentTurnPlayerId, currentPlayerId, onShowToast]);
@@ -84,7 +112,7 @@ const TurnTrackerBar = ({
   return (
     <section
       className={`border-t border-kod-border transition-colors ${
-        turnState.isMyTurn ? 'bg-kod-success/10' : 'bg-white/[0.025]'
+        turnState.isMyTurn ? 'bg-kod-success/10' : 'bg-white/2.5'
       } ${compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2.5'}`}
       aria-label="Controle de turnos da partida"
     >
