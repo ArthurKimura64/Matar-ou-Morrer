@@ -268,7 +268,7 @@
       "OportunityAttacks": 6,
       "ExplorationItens": 3,
       "NumberOfDefenseDices": 2,
-      "NumberOfUnlimitedAttacks": "",
+      "NumberOfUnlimitedAttacks": 0,
       "NumberOfWeapons": 1,
       "NumberOfPassives": 1,
       "NumberOfPowers": 3,
@@ -6432,9 +6432,6 @@
       "LoadTime": 1,
       "Dices": 3,
       "Ambient": [
-        "Earth"
-      ],
-      "Ambient2": [
         "Earth"
       ]
     },
